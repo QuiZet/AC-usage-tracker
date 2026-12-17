@@ -62,6 +62,26 @@ function parseCache(root, now = Date.now()) {
   return meters.length ? { meters, updatedAt: cached.fetchedAtMs } : null;
 }
 
+// Pay-as-you-go spend once the plan limits are used up ("extra usage"), with
+// its monthly cap. Only the cache carries it (the /usage text does not), and
+// it moves slowly, so it is accepted at any age and shown with its own date.
+function parseExtraUsage(root) {
+  const cached = root?.cachedUsageUtilization;
+  const extra = cached?.utilization?.extra_usage;
+  if (!extra?.is_enabled || typeof extra.used_credits !== 'number') return null;
+  const current = root?.oauthAccount?.accountUuid;
+  if (cached.accountUuid && current && cached.accountUuid !== current) return null;
+  const scale = 10 ** (typeof extra.decimal_places === 'number' ? extra.decimal_places : 2);
+  const limit = typeof extra.monthly_limit === 'number' && extra.monthly_limit > 0 ? extra.monthly_limit / scale : null;
+  const used = extra.used_credits / scale;
+  return {
+    label: 'Extra usage', unit: extra.currency || 'USD', period: 'month', used, limit,
+    usedPct: limit ? Math.min(100, (used / limit) * 100) : null,
+    reached: Boolean(extra.spend_limit_reached), resetsAt: null,
+    asOf: typeof cached.fetchedAtMs === 'number' ? cached.fetchedAtMs : null,
+  };
+}
+
 // ---- source 2: `claude --print /usage` --------------------------------------
 
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
@@ -212,7 +232,7 @@ async function fetchSource({ dataDir }) {
   const root = readJson(stateFile());
   const who = account(root);
   const plan = root?.oauthAccount?.seatTier || root?.oauthAccount?.organizationType || null;
-  const base = { account: who, plan: prettyPlan(plan) };
+  const base = { account: who, plan: prettyPlan(plan), credits: parseExtraUsage(root) };
 
   const cached = parseCache(root);
   if (cached) return { ...base, status: 'ok', meters: cached.meters, updatedAt: cached.updatedAt };
@@ -231,4 +251,4 @@ function prettyPlan(raw) {
   return hit ? hit[1] : null;
 }
 
-module.exports = { detect, fetchSource, parseUsageText, parseResetsAt, parseCache };
+module.exports = { detect, fetchSource, parseUsageText, parseResetsAt, parseCache, parseExtraUsage };

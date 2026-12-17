@@ -224,7 +224,10 @@ function maybeAlert(snapshot) {
   if (!store.settings.alerts || !Notification.isSupported()) return;
   for (const s of snapshot.sources) {
     if (s.stale) continue;
-    for (const m of s.meters) {
+    // Credits are watched like any other limit.
+    const credit = s.credits?.usedPct != null
+      ? [{ key: 'credits', label: s.credits.label, usedPct: s.credits.usedPct, resetsAt: s.credits.resetsAt }] : [];
+    for (const m of [...s.meters, ...credit]) {
       const threshold = [95, store.settings.alertAt].find((t) => m.usedPct >= t);
       if (!threshold) continue;
       const key = `${s.id}|${m.key}|${m.resetsAt}|${threshold}`;

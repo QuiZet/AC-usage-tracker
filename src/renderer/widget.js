@@ -1,5 +1,5 @@
 'use strict';
-const { esc, badge, pct, money, countdown, ago, level, ring } = window.ui;
+const { esc, badge, pct, money, amount, countdown, ago, level, ring } = window.ui;
 const root = document.getElementById('root');
 let snapshot = null;
 
@@ -10,10 +10,16 @@ function row(s) {
     lead = ring(h.usedPct, { size: 42, stroke: 4.5 }) + badge(s.provider, 'sm');
     const left = countdown(h.resetsAt);
     sub = h.usedPct >= 100 ? `Limit reached${left ? ` · back in ${left}` : ''}` : left ? `Resets in ${left}` : `${pct(100 - h.usedPct)} left`;
-    side = s.meters.filter((m) => m !== h && m.key !== h.key).slice(0, 2).map((m) => `
-      <div class="mini"><span>${esc(m.label.replace(/^Week · /, ''))}</span>
-        <div class="bar ${level(m.usedPct)} ${m.usedPct < 0.5 ? 'empty' : ''}"><i style="width:${Math.min(100, m.usedPct)}%"></i></div>
-        <span class="num">${pct(m.usedPct)}</span></div>`).join('');
+    const mini = (label, used, text) => `
+      <div class="mini"><span>${esc(label)}</span>
+        <div class="bar ${level(used)} ${used < 0.5 ? 'empty' : ''}"><i style="width:${Math.min(100, used)}%"></i></div>
+        <span class="num">${text}</span></div>`;
+    const c = s.credits;
+    const others = s.meters.filter((m) => m.key !== h.key).slice(0, c ? 1 : 2);
+    side = others.map((m) => mini(m.label.replace(/^Week · /, ''), m.usedPct, pct(m.usedPct))).join('');
+    if (c?.usedPct != null) side += mini(c.unit === 'USD' ? 'Extra' : 'Credits', c.usedPct, pct(c.usedPct));
+    // Once a window is used up, what matters is the credit you are now drawing on.
+    if (c && h.usedPct >= 100 && c.limit != null) sub = `${amount(Math.max(0, c.limit - c.used), c.unit)}${c.unit === 'USD' ? ' extra' : ' credits'} left`;
   } else if (s.balance) {
     const used = s.balance.total > 0 ? (1 - s.balance.remaining / s.balance.total) * 100 : 0;
     lead = ring(used, { size: 42, stroke: 4.5, text: '$' }) + badge(s.provider, 'sm');

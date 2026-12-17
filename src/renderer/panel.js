@@ -1,5 +1,5 @@
 'use strict';
-const { esc, badge, pct, money, countdown, ago, level, ring, elapsedFraction, paceNote } = window.ui;
+const { esc, badge, pct, money, amount, countdown, ago, level, ring, elapsedFraction, paceNote } = window.ui;
 const api = window.headroom;
 const root = document.getElementById('root');
 
@@ -29,6 +29,26 @@ function meterBlock(m) {
   </div>`;
 }
 
+// What you fall back on when a plan window is used up before it resets.
+function creditBlock(c, meters) {
+  const drawing = meters.some((m) => m.usedPct >= 100);
+  const unit = c.unit === 'USD' ? '' : ' credits';
+  let figures;
+  if (c.limit != null) figures = `<strong>${amount(c.used, c.unit)}</strong> of ${amount(c.limit, c.unit)}${unit}`;
+  else if (c.remaining != null) figures = `<strong>${amount(c.remaining, c.unit)}</strong>${unit} left`;
+  else figures = `<strong>${amount(c.used, c.unit)}</strong>${unit} used`;
+  const left = countdown(c.resetsAt);
+  const notes = [
+    c.reached ? '<span class="t-hot">Limit reached</span>' : drawing ? '<span class="t-warn">In use now: a plan limit is used up</span>' : 'For when a limit runs out',
+    left ? `Resets in ${left}` : c.period === 'month' ? 'Monthly' : null,
+  ].filter(Boolean).join(' · ');
+  const bar = c.usedPct == null ? '' : `<div class="bar ${level(c.usedPct)} ${c.usedPct < 0.5 ? 'empty' : ''}"><i style="width:${Math.min(100, c.usedPct)}%"></i></div>`;
+  return `<div class="meter credit" title="${c.asOf ? `As of ${ago(c.asOf)}` : ''}">
+    <div class="meter-top"><span>${esc(c.label)}</span><span class="num">${figures}</span></div>
+    ${bar}<div class="meter-sub">${notes}</div>
+  </div>`;
+}
+
 function spark(daily) {
   if (!daily || daily.length < 2) return '';
   const max = Math.max(...daily.map((d) => d.amount), 0.01);
@@ -53,7 +73,7 @@ function spendBlock(s) {
 
 function card(s) {
   let body;
-  if (s.meters.length) body = s.meters.map(meterBlock).join('');
+  if (s.meters.length) body = s.meters.map(meterBlock).join('') + (s.credits ? creditBlock(s.credits, s.meters) : '');
   else if (s.spend || s.balance) body = spendBlock(s);
   else if (s.status === 'loading') body = '<div class="muted">Checking…</div>';
   else body = '';

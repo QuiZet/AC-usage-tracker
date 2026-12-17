@@ -15,6 +15,7 @@ function publicSnapshot(snapshot) {
       id: s.id, provider: s.provider, kind: s.kind, name: s.name, status: s.status,
       stale: s.stale, plan: s.plan,
       meters: s.meters.map(({ key, label, usedPct, resetsAt }) => ({ key, label, usedPct, resetsAt })),
+      credits: s.credits ? { label: s.credits.label, unit: s.credits.unit, used: s.credits.used, limit: s.credits.limit, usedPct: s.credits.usedPct } : null,
       spend: s.spend ? { today: s.spend.today, month: s.spend.month } : null,
       balance: s.balance ? { remaining: s.balance.remaining, total: s.balance.total } : null,
     })),

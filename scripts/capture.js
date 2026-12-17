@@ -19,9 +19,11 @@ function sample(now) {
   const withHeadline = (s) => ({ ...s, headline: s.meters.length ? [...s.meters].sort((a, b) => b.usedPct - a.usedPct)[0] : null });
   return { generatedAt: now, sources: [
     src({ id: 'claude-plan', provider: 'claude', kind: 'plan', name: 'Claude', via: 'Claude Code', plan: 'Max',
-      meters: [meter('session', 'Session', 82, 1.4, 5), meter('week', 'Week', 41, 70, 168), meter('week_fable', 'Week · Fable', 16, 70, 168)] }),
+      meters: [meter('session', 'Session', 82, 1.4, 5), meter('week', 'Week', 41, 70, 168)],
+      credits: { label: 'Extra usage', unit: 'USD', period: 'month', used: 79.5, limit: 320, usedPct: 24.8, reached: false, resetsAt: null, asOf: now - 20 * 60000 } }),
     src({ id: 'chatgpt-plan', provider: 'chatgpt', kind: 'plan', name: 'ChatGPT', via: 'Codex CLI', plan: 'Plus',
-      meters: [meter('session', 'Session', 44, 2.3, 5), meter('week', 'Week', 19, 139, 168)] }),
+      meters: [meter('session', 'Session', 100, 2.3, 5), meter('week', 'Week', 19, 139, 168)],
+      credits: { label: 'Credits', unit: 'credits', period: 'month', used: 477, limit: 3125, usedPct: 15.3, reached: false, resetsAt: now + 13 * 24 * H, asOf: null } }),
     src({ id: 'gemini-plan', provider: 'gemini', kind: 'plan', name: 'Gemini', via: 'Gemini CLI', plan: 'Google AI Pro',
       meters: [meter('gemini-2.5-pro', '2.5 Pro', 96, 9, 24), meter('gemini-2.5-flash', '2.5 Flash', 12, 9, 24)] }),
     src({ id: 'openrouter', provider: 'openrouter', kind: 'api', name: 'OpenRouter',

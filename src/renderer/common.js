@@ -28,6 +28,13 @@ function money(n) {
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
+// An amount of credits: dollars for a currency, a plain count otherwise.
+function amount(n, unit) {
+  if (n == null) return '–';
+  if (unit === 'USD') return money(n);
+  return Math.round(n).toLocaleString('en-US');
+}
+
 // "2h 19m", "3d 4h", "45m", "now"
 function countdown(ms, now = Date.now()) {
   if (!ms) return null;
@@ -81,5 +88,5 @@ function paceNote(m) {
   return null;
 }
 
-window.ui = { esc, badge, pct, money, countdown, ago, level, ring, elapsedFraction, paceNote, PROVIDERS };
+window.ui = { esc, badge, pct, money, amount, countdown, ago, level, ring, elapsedFraction, paceNote, PROVIDERS };
 })();

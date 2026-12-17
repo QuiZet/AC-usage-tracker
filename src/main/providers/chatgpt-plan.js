@@ -47,6 +47,27 @@ function sortMeters(meters) {
   return meters.filter(Boolean).sort((a, b) => (a.windowSec ?? Infinity) - (b.windowSec ?? Infinity));
 }
 
+// A workspace's credit allowance, drawn on once the plan windows are used up.
+// `individualLimit` is this member's allowance; amounts arrive as strings.
+function parseCredits(limits) {
+  const own = limits?.individualLimit;
+  const used = Number(own?.used);
+  const limit = Number(own?.limit);
+  if (own && Number.isFinite(used) && Number.isFinite(limit) && limit > 0) {
+    return {
+      label: 'Credits', unit: 'credits', period: 'month', used, limit,
+      usedPct: Math.min(100, (used / limit) * 100),
+      reached: Boolean(limits.spendControlReached),
+      resetsAt: typeof own.resetsAt === 'number' ? own.resetsAt * 1000 : null, asOf: null,
+    };
+  }
+  const balance = Number(limits?.credits?.balance);
+  if (limits?.credits?.hasCredits && limits.credits.balance != null && Number.isFinite(balance)) {
+    return { label: 'Credits', unit: 'credits', period: null, used: null, limit: null, remaining: balance, usedPct: null, reached: balance <= 0, resetsAt: null, asOf: null };
+  }
+  return null;
+}
+
 function parseRateLimitsResult(result) {
   const limits = result?.rateLimits;
   if (!limits) return null;
@@ -54,7 +75,7 @@ function parseRateLimitsResult(result) {
     meter(limits.primary, 'primary', { camel: true }),
     meter(limits.secondary, 'secondary', { camel: true }),
   ]);
-  return meters.length ? { meters, plan: limits.planType || null } : null;
+  return meters.length ? { meters, plan: limits.planType || null, credits: parseCredits(limits) } : null;
 }
 
 function parseRolloutLine(line, now = Date.now()) {
@@ -187,7 +208,7 @@ async function fetchSource({ version = '0' } = {}) {
     if (res.kind === 'unsupported') appServerSupported = false;
     account = res.account || null;
     if (res.kind === 'ok') {
-      return { status: 'ok', meters: res.meters, plan: prettyPlan(res.plan || account?.plan), account, updatedAt: Date.now() };
+      return { status: 'ok', meters: res.meters, credits: res.credits, plan: prettyPlan(res.plan || account?.plan), account, updatedAt: Date.now() };
     }
     if (account?.type === 'apiKey') {
       return { status: 'error', error: 'Codex is signed in with an API key, which has no plan limits.', account };
@@ -201,4 +222,4 @@ async function fetchSource({ version = '0' } = {}) {
   return { status: 'error', error: 'Codex reported no limits. Run `codex` and sign in with ChatGPT.', account };
 }
 
-module.exports = { detect, fetchSource, parseRateLimitsResult, parseRolloutLine };
+module.exports = { detect, fetchSource, parseRateLimitsResult, parseRolloutLine, parseCredits };

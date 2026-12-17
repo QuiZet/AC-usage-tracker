@@ -66,6 +66,7 @@ button.ghost:hover { background: var(--raised); }
 .meter-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
 .meter-top > span:first-child { color: var(--text); font-size: 13px; font-weight: 500; }
 .meter-top strong { color: var(--text); font: 600 15px var(--font-num); }
+.meter.credit { margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--line); }
 .meter-sub { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
 .card.stale .bar, .card.stale .stat { opacity: 0.5; }
 .problem { margin-top: 10px; padding: 7px 10px; border-radius: 8px; background: color-mix(in srgb, var(--hot) 13%, transparent); font-size: 12px; user-select: text; }

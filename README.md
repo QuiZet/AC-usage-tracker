@@ -26,6 +26,7 @@
 | | |
 |---|---|
 | **Plan limits** | How much of each Claude, ChatGPT and Gemini window you have used, when it resets, and whether you are on course to run out first. |
+| **Credits and extra usage** | What you fall back on when a limit runs out early: Claude's extra-usage spend against its monthly cap, and a ChatGPT workspace's credit allowance. |
 | **API spend** | Today, this month and credits left for OpenRouter, the Claude API and the OpenAI API. |
 | **Desktop widget** | A small card that stays on your desktop on macOS and Windows. |
 | **Notification Centre widget** | On macOS 14 and later, a native widget for Notification Centre and the desktop. |
@@ -58,8 +59,8 @@ Headroom then lives in the menu bar (macOS) or system tray (Windows) and starts 
 
 | Connection | Shows | Needs |
 |---|---|---|
-| **Claude** | Session and weekly plan limits | [Claude Code](https://claude.com/claude-code) installed and signed in |
-| **ChatGPT** | Session and weekly plan limits | The [Codex CLI](https://developers.openai.com/codex/cli), signed in with ChatGPT |
+| **Claude** | Session and weekly plan limits, extra usage | [Claude Code](https://claude.com/claude-code) installed and signed in |
+| **ChatGPT** | Session and weekly plan limits, workspace credits | The [Codex CLI](https://developers.openai.com/codex/cli), signed in with ChatGPT |
 | **Gemini** | Daily quota per model | The [Gemini CLI](https://github.com/google-gemini/gemini-cli), signed in with Google |
 | **OpenRouter** | Credits left, spend today and this month | Any OpenRouter API key |
 | **Claude API** | Spend today and this month | An Admin key (`sk-ant-admin…`) |

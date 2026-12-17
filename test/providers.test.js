@@ -138,3 +138,24 @@ test('engine: pace and headline', () => {
   assert.equal(headline([{ key: 'a', usedPct: 10 }, { key: 'b', usedPct: 80 }]).key, 'b');
   assert.equal(headline([]), null);
 });
+
+test('claude: extra usage comes from the cache at any age, in dollars', () => {
+  const root = { oauthAccount: { accountUuid: 'a' }, cachedUsageUtilization: { fetchedAtMs: 1000, accountUuid: 'a', utilization: {
+    extra_usage: { is_enabled: true, monthly_limit: 320000, used_credits: 79531, currency: 'USD', decimal_places: 2, spend_limit_reached: false },
+  } } };
+  const c = claude.parseExtraUsage(root);
+  assert.deepEqual([c.used, c.limit, c.unit, c.asOf, c.reached], [795.31, 3200, 'USD', 1000, false]);
+  assert.equal(Math.round(c.usedPct * 10) / 10, 24.9);
+  root.cachedUsageUtilization.utilization.extra_usage.is_enabled = false;
+  assert.equal(claude.parseExtraUsage(root), null);
+  assert.equal(claude.parseExtraUsage({}), null);
+});
+
+test('chatgpt: workspace credit allowance', () => {
+  const limits = { credits: { hasCredits: true, unlimited: false, balance: null },
+    individualLimit: { limit: '3125', used: '477.1297889947891', remainingPercent: 85, resetsAt: 1798761600 }, spendControlReached: false };
+  const c = chatgpt.parseCredits(limits);
+  assert.deepEqual([c.limit, Math.round(c.used), Math.round(c.usedPct), c.resetsAt, c.unit], [3125, 477, 15, 1798761600000, 'credits']);
+  assert.equal(chatgpt.parseCredits({ credits: { hasCredits: true, balance: '40' } }).remaining, 40);
+  assert.equal(chatgpt.parseCredits({ credits: { hasCredits: false, balance: null }, individualLimit: null }), null);
+});

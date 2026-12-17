@@ -155,7 +155,7 @@ class Engine extends EventEmitter {
         id: s.id, provider: s.provider, kind: s.kind, name: s.name, via: s.via || null,
         status: r.status, error: r.error || null, stale: Boolean(r.stale),
         plan: r.plan || null, account: r.account || null, updatedAt: r.updatedAt || null,
-        meters, headline: headline(meters), spend: r.spend || null, balance: r.balance || null,
+        meters, headline: headline(meters), credits: r.credits || null, spend: r.spend || null, balance: r.balance || null,
         refreshing: this.inFlight.has(s.id),
       };
     });
