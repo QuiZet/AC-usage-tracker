@@ -17,6 +17,24 @@
   </p>
 </div>
 
+> [!IMPORTANT]
+> ### Opening it the first time
+> Headroom is free and open source, and its installers are not signed with a paid Apple or Microsoft certificate. Your system will warn you once. This is expected; here is how to get past it.
+>
+> **macOS** shows *"Headroom" Not Opened. Apple could not verify "Headroom" is free of malware…*
+> 1. Click **Done** (not *Move to Trash*).
+> 2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+> 3. Next to *"Headroom" was blocked*, click **Open Anyway** and confirm.
+>
+> Or, after dragging Headroom to Applications, run this once in Terminal:
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/Headroom.app
+> ```
+>
+> **Windows** shows *Windows protected your PC*. Click **More info**, then **Run anyway**.
+>
+> You only need to do this once per version. If you would rather not trust a download, you can [build it from source](#build-from-source).
+
 <p align="center">
   <img src="docs/hero.png" alt="Headroom's setup screen, overview panel and desktop widget" width="100%">
 </p>
@@ -46,14 +64,7 @@
 
 Headroom then lives in the menu bar (macOS) or system tray (Windows) and starts when you log in.
 
-> [!NOTE]
-> The installers are not signed with a paid developer certificate, so each system asks once.
->
-> **macOS:** the first launch is blocked. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. Or run this once in Terminal:
-> ```bash
-> xattr -dr com.apple.quarantine /Applications/Headroom.app
-> ```
-> **Windows:** SmartScreen shows "Windows protected your PC". Choose **More info → Run anyway**.
+If your system refuses to open it, see [Opening it the first time](#opening-it-the-first-time) at the top of this page.
 
 ## What each connection needs
 
