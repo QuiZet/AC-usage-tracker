@@ -5,7 +5,7 @@
 /* On macOS the window itself supplies the material, the corners and the shadow. */
 [data-platform="darwin"] .panel { background: var(--bg-mac); border: 0; border-radius: 0; }
 
-.scroll { flex: 1; overflow-y: auto; padding: 2px 14px 16px; }
+.scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 2px 14px 16px; }
 .scroll::-webkit-scrollbar { width: 9px; }
 .scroll::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 5px; border: 3px solid transparent; background-clip: content-box; }
 .scroll::-webkit-scrollbar-track { background: transparent; }
@@ -91,9 +91,9 @@ button.ghost:hover { background: var(--raised); }
 .conn-main { flex: 1; min-width: 0; }
 .conn-main strong { font-weight: 600; }
 .conn.stack .conn-main { flex-basis: calc(100% - 42px); }
-.key-form { display: flex; gap: 8px; flex-basis: 100%; }
+.key-form { display: flex; gap: 8px; flex-basis: 100%; min-width: 0; }
 .key-form input {
-  flex: 1; min-width: 0; padding: 6px 9px; border-radius: 7px; border: 0.5px solid var(--line);
+  flex: 1 1 0; width: 0; min-width: 0; padding: 6px 9px; border-radius: 7px; border: 0.5px solid var(--line);
   background: var(--surface-2); user-select: text; font-size: 12.5px;
 }
 .key-form input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 0; }
@@ -101,10 +101,14 @@ button.ghost:hover { background: var(--raised); }
 .accounts { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; }
 .account { display: flex; align-items: center; gap: 8px; padding: 3px 3px 3px 10px; border-radius: 8px; background: var(--surface-2); }
 .account .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--calm); flex: none; }
-.account-name { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+input.account-name { flex: 1; min-width: 0; font-weight: 500; border: 0; background: none; padding: 3px 5px; margin-left: -5px; border-radius: 5px; text-overflow: ellipsis; user-select: text; }
+input.account-name:hover { background: var(--surface-2); }
+input.account-name:focus { background: var(--bg); outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+input.account-name::placeholder { color: var(--muted); font-weight: 400; }
 .account .ghost { background: none; color: var(--muted); padding: 3px 9px; font-size: 12px; }
 .account .ghost:hover { background: var(--raised); color: var(--text); }
-.key-form input.name { flex: 0 0 92px; }
+.key-form input.name { flex: 0 0 84px; width: 84px; }
+.key-form button { flex: none; }
 button.link { border: 0; background: none; padding: 0 2px; color: var(--accent); font-size: 12.5px; }
 button.link:hover { text-decoration: underline; }
 .conn .problem { flex-basis: 100%; margin-top: 0; }

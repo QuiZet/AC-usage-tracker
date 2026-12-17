@@ -43,7 +43,7 @@ test('claude: older "at" format, zones, missing reset, year rollover', () => {
 });
 
 test('claude: cache is used only when fresh and for the current account', () => {
-  const now = 1_800_000_000_000;
+  const now = at('2026-09-17T10:00:00Z');
   const root = (over = {}) => ({
     oauthAccount: { accountUuid: 'a' },
     cachedUsageUtilization: {
@@ -181,4 +181,30 @@ test('store: several keys per connection, and migration from one key', () => {
   assert.deepEqual(reloaded.accountsOf('openrouter').map((a) => a.label), ['Key 2', 'Work']);
   assert.equal(reloaded.getKey('openrouter#3'), 'sk-third');
   fs.rmSync(dir, { recursive: true });
+});
+
+test('claude: other wordings of the usage lines still parse', () => {
+  const now = at('2026-12-17T04:10:00Z');
+  const text = ['Session usage', '  \u001b[1mCurrent session\u001b[0m  ████░░  41% used · resets 6:30am (UTC)',
+    'Weekly (all models) - 72% left', '  75%  Start fresh when you switch tasks · run /clear', 'Top skills: /x 6%'].join('\n');
+  const meters = claude.parseUsageText(text, now);
+  assert.deepEqual(meters.map((m) => [m.key, m.usedPct]), [['session', 41], ['week', 28]]);
+  assert.equal(meters[0].resetsAt, at('2026-12-17T06:30:00Z'));
+  assert.deepEqual(claude.parseUsageText('Nothing to see\n 75%  a tip', now), []);
+});
+
+test('claude: an old cache still serves windows that have not reset, including the limits list', () => {
+  const now = at('2026-12-17T05:00:00Z');
+  const root = { oauthAccount: { accountUuid: 'a' }, cachedUsageUtilization: { fetchedAtMs: now - 3 * 3600 * 1000, accountUuid: 'a', utilization: {
+    five_hour: { utilization: 90, resets_at: '2026-12-17T04:00:00+00:00' },
+    seven_day: { utilization: 18, resets_at: '2026-12-20T04:00:00+00:00' },
+    limits: [
+      { kind: 'session', group: 'session', percent: 90, resets_at: '2026-12-17T04:00:00+00:00' },
+      { kind: 'weekly_all', group: 'weekly', percent: 18, percent_precise: 17.5, resets_at: '2026-12-20T04:00:00+00:00' },
+      { kind: 'weekly_scoped', group: 'weekly', percent: 35, resets_at: '2026-12-20T04:00:00+00:00', scope: { model: { display_name: 'Fable' } }, scope_key: 'fable' },
+    ],
+  } } };
+  assert.equal(claude.parseCache(root, now), null);
+  const old = claude.parseCache(root, now, 7 * 24 * 3600 * 1000);
+  assert.deepEqual(old.meters.map((m) => [m.key, m.label, m.usedPct]), [['week', 'Week', 17.5], ['week_fable', 'Week · Fable', 35]]);
 });

@@ -45,20 +45,43 @@ function meterFromBucket(key, label, bucket, windowSec) {
   return { key, label, usedPct: bucket.utilization, resetsAt: Number.isNaN(resetsAt) ? null : resetsAt, windowSec };
 }
 
-function parseCache(root, now = Date.now()) {
+// The newer shape: a flat list, one entry per limit.
+function metersFromLimits(limits) {
+  return (Array.isArray(limits) ? limits : []).map((l) => {
+    const percent = typeof l.percent_precise === 'number' ? l.percent_precise : l.percent;
+    if (typeof percent !== 'number') return null;
+    const resetsAt = l.resets_at ? Date.parse(l.resets_at) : NaN;
+    const base = { usedPct: percent, resetsAt: Number.isNaN(resetsAt) ? null : resetsAt };
+    if (l.kind === 'session') return { key: 'session', label: 'Session', windowSec: FIVE_HOURS, ...base };
+    if (l.kind === 'weekly_all') return { key: 'week', label: 'Week', windowSec: SEVEN_DAYS, ...base };
+    if (l.group === 'weekly') {
+      const model = l.scope?.model?.display_name || l.scope_key || 'Other';
+      return { key: `week_${String(l.scope_key || model).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`, label: `Week · ${model}`, windowSec: SEVEN_DAYS, ...base };
+    }
+    return null;
+  }).filter(Boolean);
+}
+
+// `maxAge` in ms. A meter whose window has already reset is dropped: its
+// number belongs to a window that is over.
+function parseCache(root, now = Date.now(), maxAge = CACHE_MAX_AGE_MS) {
   const cached = root?.cachedUsageUtilization;
   const util = cached?.utilization;
   if (!util || typeof cached.fetchedAtMs !== 'number') return null;
-  if (now - cached.fetchedAtMs > CACHE_MAX_AGE_MS) return null;
+  if (now - cached.fetchedAtMs > maxAge) return null;
   // The cache outlives a login switch; it is stamped with the account it was fetched for.
   const current = root?.oauthAccount?.accountUuid;
   if (cached.accountUuid && current && cached.accountUuid !== current) return null;
-  const meters = [
+  let meters = [
     meterFromBucket('session', 'Session', util.five_hour, FIVE_HOURS),
     meterFromBucket('week', 'Week', util.seven_day, SEVEN_DAYS),
     meterFromBucket('week_opus', 'Week · Opus', util.seven_day_opus, SEVEN_DAYS),
     meterFromBucket('week_sonnet', 'Week · Sonnet', util.seven_day_sonnet, SEVEN_DAYS),
   ].filter(Boolean);
+  const listed = metersFromLimits(util.limits);
+  // Prefer the list when it says more (it carries per-model weekly limits).
+  if (listed.length > meters.length) meters = listed;
+  meters = meters.filter((m) => !m.resetsAt || m.resetsAt > now);
   return meters.length ? { meters, updatedAt: cached.fetchedAtMs } : null;
 }
 
@@ -147,30 +170,54 @@ function parseResetsAt(raw, now = Date.now()) {
 // "Current week (Fable): 16% used"                    <- no reset on an idle bucket
 const LINE = /^Current (.+?): (\d+(?:\.\d+)?)% used(?: · (.+))?$/;
 
+// Anything else that reads "<name> ... N% used|left": other Claude Code
+// versions word and decorate these lines differently.
+const LOOSE = /^[^A-Za-z0-9]*(?:Current\s+)?([A-Za-z][^:%]*?)\s*[:\-–|]?\s*[^A-Za-z0-9%]*(\d+(?:\.\d+)?)\s*%\s*(used|left|remaining)\b(.*)$/i;
+const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
+
+function describe(name) {
+  const n = name.trim().toLowerCase();
+  if (/session|5.?h/.test(n)) return { key: 'session', label: 'Session', windowSec: FIVE_HOURS };
+  if (/week|7.?d/.test(n)) {
+    const scope = /\((.+)\)/.exec(name)?.[1] || 'all models';
+    const model = scope.replace(/ only$/i, '');
+    const all = /^all/i.test(scope);
+    return {
+      key: all ? 'week' : `week_${model.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+      label: all ? 'Week' : `Week · ${model}`, windowSec: SEVEN_DAYS,
+    };
+  }
+  return null;
+}
+
 function parseUsageText(text, now = Date.now()) {
   const meters = [];
-  for (const rawLine of String(text).split('\n')) {
-    const m = LINE.exec(rawLine.trim());
-    if (!m) continue;
-    const [, name, pct, tail] = m;
-    const resets = (tail || '').split(' · ').find((s) => s.startsWith('resets '));
-    const resetsAt = resets ? parseResetsAt(resets.slice('resets '.length), now) : null;
-    let key; let label; let windowSec = null;
-    if (name === 'session') {
-      key = 'session'; label = 'Session'; windowSec = FIVE_HOURS;
-    } else if (name.startsWith('week')) {
-      const scope = /\((.+)\)/.exec(name)?.[1] || 'all models';
-      const model = scope.replace(/ only$/, '');
-      const all = scope === 'all models';
-      key = all ? 'week' : `week_${model.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-      label = all ? 'Week' : `Week · ${model}`;
-      windowSec = SEVEN_DAYS;
+  const seen = new Set();
+  for (const rawLine of String(text).replace(ANSI, '').split('\n')) {
+    const line = rawLine.trim();
+    let name; let pct; let tail;
+    const strict = LINE.exec(line);
+    if (strict) {
+      [, name, pct, tail] = strict;
     } else {
-      key = name.toLowerCase().replace(/[^a-z0-9]+/g, '_'); label = name[0].toUpperCase() + name.slice(1);
+      const loose = LOOSE.exec(line);
+      if (!loose) continue;
+      name = loose[1]; tail = loose[4];
+      pct = /used/i.test(loose[3]) ? loose[2] : String(100 - Number(loose[2]));
     }
-    meters.push({ key, label, usedPct: Number(pct), resetsAt, windowSec });
+    const what = describe(name);
+    if (!what || seen.has(what.key)) continue;
+    seen.add(what.key);
+    const resets = /resets?\s+(?:at\s+|on\s+)?(.+?)\s*$/i.exec((tail || '').split(' · ').find((part) => /^\s*resets?\b/i.test(part)) || '');
+    meters.push({ ...what, usedPct: Number(pct), resetsAt: resets ? parseResetsAt(resets[1], now) : null });
   }
   return meters;
+}
+
+// The first thing Claude Code actually said, for an error the user can act on.
+function firstLine(text) {
+  const line = String(text).replace(ANSI, '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  return line.length > 110 ? `${line.slice(0, 110)}…` : line;
 }
 
 function probeDir(dataDir) {
@@ -210,9 +257,9 @@ async function probeCli(bin, dataDir) {
   if (/not logged in|please run \/login/i.test(envelope.result)) return { error: 'Claude Code is signed out. Run `claude` and log in.' };
   const meters = parseUsageText(envelope.result);
   if (!meters.length) {
-    return { error: /api key|console/i.test(envelope.result)
-      ? 'Claude Code is using an API key, which has no plan limits.'
-      : 'Claude Code reported no plan limits for this login.' };
+    if (/api key|console/i.test(envelope.result)) return { error: 'Claude Code is using an API key, which has no plan limits.' };
+    const said = firstLine(envelope.result);
+    return { error: `Claude Code gave no plan limits${said ? `. It said: “${said}”` : '.'}` };
   }
   return { meters };
 }
@@ -237,10 +284,20 @@ async function fetchSource({ dataDir }) {
   const cached = parseCache(root);
   if (cached) return { ...base, status: 'ok', meters: cached.meters, updatedAt: cached.updatedAt };
 
+  // Last resort: what Claude Code itself last saved, however old, as long as
+  // the windows it describes are still running.
+  const saved = () => {
+    const old = parseCache(root, Date.now(), 7 * 24 * 3600 * 1000);
+    return old ? { ...base, status: 'ok', stale: true, meters: old.meters, updatedAt: old.updatedAt } : null;
+  };
+
   const bin = await findBinary('claude');
-  if (!bin) return { ...base, status: 'missing', error: 'Claude Code is not installed on this computer.' };
+  if (!bin) return saved() || { ...base, status: 'missing', error: 'Claude Code is not installed on this computer.' };
   const probed = await probeCli(bin, dataDir);
-  if (probed.error) return { ...base, status: 'error', error: probed.error };
+  if (probed.error) {
+    const old = saved();
+    return old ? { ...old, error: `${probed.error} Showing the numbers Claude Code last saved.` } : { ...base, status: 'error', error: probed.error };
+  }
   return { ...base, status: 'ok', meters: probed.meters, updatedAt: Date.now() };
 }
 

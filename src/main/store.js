@@ -92,6 +92,14 @@ class Store {
     return `${sourceId}#${id}`;
   }
 
+  rename(instanceId, label) {
+    const { sourceId, accountId } = split(instanceId);
+    const account = (this.data.accounts[sourceId] || []).find((a) => a.id === accountId);
+    if (!account) return;
+    account.label = String(label || '').trim().slice(0, 40);
+    this.save();
+  }
+
   // ---- both ---------------------------------------------------------------------
 
   // Everything connected, in a stable order: [{ instanceId, sourceId, label }].

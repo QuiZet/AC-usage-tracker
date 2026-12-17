@@ -131,10 +131,11 @@ function apiRow(src) {
   const head = `${badge(src.provider)}<div class="conn-main"><div><strong>${esc(src.name)}</strong> <span class="muted">${esc(src.subtitle)}</span></div>
     <div class="muted small">${esc(src.help)} <a href="${esc(src.keyUrl)}">Get a key</a></div></div>`;
   const list = accounts.map((a, i) => `<div class="account">
-      <span class="dot" aria-hidden="true"></span><span class="account-name">${esc(a.label || (accounts.length > 1 ? `Key ${i + 1}` : 'Connected'))}</span>
+      <span class="dot" aria-hidden="true"></span>
+      <input class="account-name" type="text" maxlength="40" spellcheck="false" autocomplete="off" data-rename="${esc(a.instanceId)}" value="${esc(a.label)}" placeholder="${accounts.length > 1 ? `Key ${i + 1}` : 'Add a name'}" aria-label="Name for this key" title="Click to rename">
       <button class="ghost" data-disconnect="${esc(a.instanceId)}" aria-label="Remove ${esc(a.label || 'key')}">Remove</button></div>`).join('');
   const form = adding ? `<form class="key-form" data-key-form="${esc(src.id)}">
-      ${accounts.length ? `<input class="name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Name for this key" data-key="${esc(src.id)}:name" value="${esc(drafts[`${src.id}:name`] || '')}" ${busy[src.id] ? 'disabled' : ''}>` : ''}
+      <input class="name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Name for this key (optional)" data-key="${esc(src.id)}:name" value="${esc(drafts[`${src.id}:name`] || '')}" ${busy[src.id] ? 'disabled' : ''}>
       <input type="password" autocomplete="off" spellcheck="false" placeholder="${esc(src.keyLabel)} (${esc(src.keyHint)})" aria-label="${esc(src.name)} ${esc(src.keyLabel)}" data-key="${esc(src.id)}" value="${esc(drafts[src.id] || '')}" ${busy[src.id] ? 'disabled' : ''}>
       <button class="primary" ${busy[src.id] ? 'disabled' : ''}>${busy[src.id] ? 'Checking…' : accounts.length ? 'Add' : 'Connect'}</button>
     </form>` : `<button class="link" data-add="${esc(src.id)}">Add another key</button>`;
@@ -241,6 +242,12 @@ root.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.plan) return t.checked ? api.connect(t.dataset.plan) : api.disconnect(t.dataset.plan);
   if (t.dataset.setting) return api.setSetting(t.dataset.setting, t.checked);
+  if (t.dataset.rename) return api.rename(t.dataset.rename, t.value);
+});
+
+// Enter in a name field saves it (the change event does the work on blur).
+root.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.dataset?.rename) { e.preventDefault(); e.target.blur(); }
 });
 
 root.addEventListener('input', (e) => {

@@ -310,6 +310,14 @@ function registerIpc() {
     return { ok: true };
   });
 
+  ipcMain.handle('rename', (_e, id, label) => {
+    source(split(String(id)).sourceId);
+    store.rename(String(id), label);
+    engine.emit('change', engine.snapshot());
+    broadcastState();
+    return { ok: true };
+  });
+
   ipcMain.handle('refresh', () => engine.refreshAll().then(() => true));
 
   ipcMain.handle('set-setting', (_e, key, value) => {
