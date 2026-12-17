@@ -239,6 +239,35 @@ function removeProbeSession(cwd, sessionId) {
   } catch { /* nothing to clean */ }
 }
 
+// Claude Code answered /usage without plan limits. Ask it how it is signed in
+// so the message says what to do about it.
+function explainNoLimits(resultText, status, version) {
+  const costOnly = /Estimated cost|Total duration \(API\)/i.test(resultText);
+  if (status && status.loggedIn === false) return 'Claude Code is signed out. Run `claude` and log in with your Claude account.';
+  if (status && status.authMethod && status.authMethod !== 'claude.ai') {
+    return 'Claude Code on this computer is signed in for API billing, not with your Claude plan, so it has no plan limits to report. In a terminal run `claude /login` and choose your Claude account.';
+  }
+  if (status?.apiKeySource || (!status && /api key|console/i.test(resultText))) {
+    return 'Claude Code is using an API key, which has no plan limits. Remove ANTHROPIC_API_KEY from your shell setup, or run `claude /login` and choose your Claude account.';
+  }
+  if (costOnly) {
+    return `Claude Code${version ? ` ${version}` : ''} answered with session cost instead of plan limits. Update it with \`claude update\`, and check \`claude /login\` uses your Claude account.`;
+  }
+  const said = firstLine(resultText);
+  return `Claude Code gave no plan limits${said ? `. It said: “${said}”` : '.'}`;
+}
+
+async function whyNoLimits(bin, resultText, cwd) {
+  const [statusOut, versionOut] = await Promise.all([
+    run(bin, ['auth', 'status', '--json'], { timeout: 10000, cwd }),
+    run(bin, ['--version'], { timeout: 10000, cwd }),
+  ]);
+  let status = null;
+  try { status = JSON.parse(statusOut?.stdout || ''); } catch { /* older CLI: no such command */ }
+  const version = /\d+\.\d+\.\d+/.exec(versionOut?.stdout || '')?.[0] || null;
+  return explainNoLimits(resultText, status, version);
+}
+
 let strictMcp = true; // latched off for a `claude` too old to know the flag
 
 async function probeCli(bin, dataDir) {
@@ -256,11 +285,7 @@ async function probeCli(bin, dataDir) {
   if (typeof envelope.result !== 'string') return { error: 'Claude Code returned no usage.' };
   if (/not logged in|please run \/login/i.test(envelope.result)) return { error: 'Claude Code is signed out. Run `claude` and log in.' };
   const meters = parseUsageText(envelope.result);
-  if (!meters.length) {
-    if (/api key|console/i.test(envelope.result)) return { error: 'Claude Code is using an API key, which has no plan limits.' };
-    const said = firstLine(envelope.result);
-    return { error: `Claude Code gave no plan limits${said ? `. It said: “${said}”` : '.'}` };
-  }
+  if (!meters.length) return { error: await whyNoLimits(bin, envelope.result, cwd) };
   return { meters };
 }
 
@@ -308,4 +333,4 @@ function prettyPlan(raw) {
   return hit ? hit[1] : null;
 }
 
-module.exports = { detect, fetchSource, parseUsageText, parseResetsAt, parseCache, parseExtraUsage };
+module.exports = { detect, fetchSource, explainNoLimits, parseUsageText, parseResetsAt, parseCache, parseExtraUsage };

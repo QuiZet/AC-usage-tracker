@@ -208,3 +208,13 @@ test('claude: an old cache still serves windows that have not reset, including t
   const old = claude.parseCache(root, now, 7 * 24 * 3600 * 1000);
   assert.deepEqual(old.meters.map((m) => [m.key, m.label, m.usedPct]), [['week', 'Week', 17.5], ['week_fable', 'Week · Fable', 35]]);
 });
+
+test('claude: says why there are no plan limits', () => {
+  const cost = 'Estimated cost:        $0.0000\nTotal duration (API):  0s\nUsage:                 0 input, 0 output';
+  assert.match(claude.explainNoLimits(cost, { loggedIn: true, authMethod: 'console' }, '2.1.330'), /API billing/);
+  assert.match(claude.explainNoLimits(cost, { loggedIn: false }, null), /signed out/);
+  assert.match(claude.explainNoLimits(cost, { loggedIn: true, authMethod: 'claude.ai' }, '2.1.330'), /2\.1\.330 answered with session cost.*claude update/);
+  assert.match(claude.explainNoLimits(cost, null, null), /session cost/);
+  assert.match(claude.explainNoLimits('Something odd', null, null), /It said: “Something odd”/);
+  assert.deepEqual(claude.parseUsageText(cost), []);
+});
