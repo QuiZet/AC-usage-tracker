@@ -1,0 +1,71 @@
+{
+  "name": "headroom",
+  "productName": "Headroom",
+  "version": "0.1.0",
+  "description": "See how much of your ChatGPT, Claude, Gemini and OpenRouter usage is left, from a desktop widget.",
+  "license": "MIT",
+  "author": "Headroom contributors",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "icons": "node scripts/make-icons.js",
+    "dist:mac": "electron-builder --mac --universal --dir --publish never && bash scripts/package-mac.sh",
+    "dist:win": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.headroom.desktop",
+    "productName": "Headroom",
+    "files": [
+      "src/**/*",
+      "build/tray/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "protocols": [
+      {
+        "name": "Headroom",
+        "schemes": [
+          "headroom"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dir"
+      ],
+      "identity": null,
+      "minimumSystemVersion": "12.0",
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "artifactName": "Headroom-${version}-windows-setup.${ext}"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    }
+  }
+}

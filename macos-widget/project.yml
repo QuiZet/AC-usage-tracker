@@ -1,0 +1,30 @@
+# XcodeGen spec for the macOS widget. `xcodegen generate` turns this into
+# HeadroomWidget.xcodeproj; scripts/package-mac.sh builds it and embeds the
+# result in Headroom.app/Contents/PlugIns.
+name: HeadroomWidget
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+targets:
+  HeadroomWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Sources
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        # Must be prefixed by the app's bundle id (app.headroom.desktop).
+        PRODUCT_BUNDLE_IDENTIFIER: app.headroom.desktop.widget
+        PRODUCT_NAME: HeadroomWidget
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: HeadroomWidget.entitlements
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES

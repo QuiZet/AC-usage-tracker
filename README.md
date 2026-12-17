@@ -1,0 +1,114 @@
+<div align="center">
+  <img src="build/icon.png" width="112" alt="Headroom icon">
+  <h1>Headroom</h1>
+  <p><strong>Know how much AI you have left.</strong></p>
+  <p>Plan limits and API spend for ChatGPT, Claude, Gemini and OpenRouter,<br>in a widget on your desktop.</p>
+  <p>
+    <a href="https://github.com/QuiZet/AC-usage-tracker/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/QuiZet/AC-usage-tracker?label=release&color=0a84ff"></a>
+    <a href="https://github.com/QuiZet/AC-usage-tracker/actions/workflows/release.yml"><img alt="Build" src="https://github.com/QuiZet/AC-usage-tracker/actions/workflows/release.yml/badge.svg"></a>
+    <img alt="macOS 12 or later" src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple">
+    <img alt="Windows 10 or later" src="https://img.shields.io/badge/Windows-10%2B-0078d4">
+    <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-30d158"></a>
+  </p>
+  <p>
+    <a href="https://github.com/QuiZet/AC-usage-tracker/releases/latest"><strong>Download for macOS</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/QuiZet/AC-usage-tracker/releases/latest"><strong>Download for Windows</strong></a>
+  </p>
+</div>
+
+<p align="center">
+  <img src="docs/hero.png" alt="Headroom's setup screen, overview panel and desktop widget" width="100%">
+</p>
+
+## What it does
+
+| | |
+|---|---|
+| **Plan limits** | How much of each Claude, ChatGPT and Gemini window you have used, when it resets, and whether you are on course to run out first. |
+| **API spend** | Today, this month and credits left for OpenRouter, the Claude API and the OpenAI API. |
+| **Desktop widget** | A small card that stays on your desktop on macOS and Windows. |
+| **Notification Centre widget** | On macOS 14 and later, a native widget for Notification Centre and the desktop. |
+| **A heads-up** | A notification before a limit runs out, at a level you choose. |
+
+<p align="center">
+  <img src="docs/widget.png" width="31%" alt="The desktop widget">
+  <img src="docs/spend.png" width="31%" alt="API spend cards with a daily chart">
+  <img src="docs/settings.png" width="31%" alt="Settings">
+</p>
+
+## Install
+
+1. **Download** the latest installer from [Releases](https://github.com/QuiZet/AC-usage-tracker/releases/latest): the `.dmg` for macOS, the `-setup.exe` for Windows.
+2. **Open it.** On macOS, drag Headroom to Applications.
+3. **Launch Headroom.** It finds the tools you are signed in to and asks which to connect. Press **Done**.
+
+Headroom then lives in the menu bar (macOS) or system tray (Windows) and starts when you log in.
+
+> [!NOTE]
+> The installers are not signed with a paid developer certificate, so each system asks once.
+>
+> **macOS:** the first launch is blocked. Open **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. Or run this once in Terminal:
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/Headroom.app
+> ```
+> **Windows:** SmartScreen shows "Windows protected your PC". Choose **More info → Run anyway**.
+
+## What each connection needs
+
+| Connection | Shows | Needs |
+|---|---|---|
+| **Claude** | Session and weekly plan limits | [Claude Code](https://claude.com/claude-code) installed and signed in |
+| **ChatGPT** | Session and weekly plan limits | The [Codex CLI](https://developers.openai.com/codex/cli), signed in with ChatGPT |
+| **Gemini** | Daily quota per model | The [Gemini CLI](https://github.com/google-gemini/gemini-cli), signed in with Google |
+| **OpenRouter** | Credits left, spend today and this month | Any OpenRouter API key |
+| **Claude API** | Spend today and this month | An Admin key (`sk-ant-admin…`) |
+| **OpenAI API** | Spend today and this month | An Admin key (`sk-admin-…`) |
+
+Consumer plans have no public usage API, so plan limits are read through the command-line tool you already use for that plan. Regular API keys cannot read spend at Anthropic or OpenAI, which is why those two ask for an Admin key. Gemini API keys have no spend endpoint, so Gemini is plan quota only.
+
+## The widgets
+
+**Desktop widget (macOS and Windows).** On by default. Drag it by its top edge. Right-click it, or use `⋯`, for options such as *Keep on top*. Click a row to open the panel.
+
+**Notification Centre widget (macOS 14+).** Click the date in the menu bar, choose **Edit Widgets** and search for Headroom. The same widget can be dragged onto the desktop. It refreshes every few minutes while Headroom is running.
+
+## Privacy
+
+Headroom has no server, no account and no analytics. It talks only to the providers you connect.
+
+- API keys are encrypted by the operating system (Keychain on macOS, your Windows account on Windows) before they are saved.
+- For Claude and ChatGPT the command-line tool makes the request. Headroom never opens their credential files.
+- For Gemini there is no command to ask, so Headroom uses the Gemini CLI's saved Google sign-in to make the same two read-only quota calls the CLI makes.
+- On macOS the app serves the widget's numbers on `127.0.0.1:47615` so the sandboxed widget can read them. No keys or account names are included.
+
+## Build from source
+
+```bash
+npm install
+npm test            # parser tests
+npm start           # run the app
+
+npm run dist:win    # on Windows  -> dist/Headroom-<version>-windows-setup.exe
+npm run dist:mac    # on a Mac with Xcode and `brew install xcodegen`  -> dist/Headroom-<version>-mac.dmg
+```
+
+Pushing a tag such as `v0.1.0` runs the [build workflow](.github/workflows/release.yml), which makes both installers and attaches them to a release.
+
+```
+src/main/            app shell, polling engine, settings
+src/main/providers/  one reader per connection
+src/renderer/        panel and desktop widget (plain HTML, CSS and JavaScript)
+macos-widget/        WidgetKit extension (Swift)
+scripts/             icons, macOS packaging, screenshot harness
+```
+
+## Credits
+
+Inspired by [StackNudge](https://github.com/StackOneHQ/stack-nudge) (MIT), whose way of reading plan limits through the command-line tools this follows.
+
+Headroom is an independent project and is not affiliated with Anthropic, OpenAI, Google or OpenRouter. Their names are used only to say what Headroom connects to.
+
+## Licence
+
+[MIT](LICENSE)

@@ -1,0 +1,140 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const claude = require('../src/main/providers/claude-plan');
+const chatgpt = require('../src/main/providers/chatgpt-plan');
+const gemini = require('../src/main/providers/gemini-plan');
+const api = require('../src/main/providers/api-spend');
+const { pace, headline } = require('../src/main/engine');
+
+const at = (iso) => Date.parse(iso);
+
+test('claude: parses /usage text as printed by Claude Code (Dec 2026)', () => {
+  const text = [
+    'You are currently using your subscription to power your Claude Code usage',
+    '',
+    'Current session: 49% used · 2h 40m of 5h · resets Dec 17, 6:30am (UTC)',
+    'Current week (all models): 9% used · day 5 of 7 · resets Dec 20, 4am (UTC)',
+    'Current week (Fable): 16% used · resets Dec 20, 4am (UTC)',
+    '',
+    'Last 24h · 159 requests · 2 sessions',
+    '  74%  Start fresh when you switch tasks · run /clear',
+  ].join('\n');
+  const meters = claude.parseUsageText(text, at('2026-12-17T04:10:00Z'));
+  assert.deepEqual(meters.map((m) => [m.key, m.label, m.usedPct]), [
+    ['session', 'Session', 49], ['week', 'Week', 9], ['week_fable', 'Week · Fable', 16],
+  ]);
+  assert.equal(meters[0].resetsAt, at('2026-12-17T06:30:00Z'));
+  assert.equal(meters[0].windowSec, 5 * 3600);
+  assert.equal(meters[1].resetsAt, at('2026-12-20T04:00:00Z'));
+});
+
+test('claude: older "at" format, zones, missing reset, year rollover', () => {
+  const now = at('2026-06-30T12:00:00Z');
+  assert.equal(claude.parseResetsAt('Jul 4 at 3am (Europe/London)', now), at('2026-07-04T02:00:00Z'));
+  assert.equal(claude.parseResetsAt('Jun 30 at 6:50pm (America/New_York)', now), at('2026-06-30T22:50:00Z'));
+  assert.equal(claude.parseResetsAt('Jan 2 at 1am (UTC)', at('2026-12-31T20:00:00Z')), at('2027-01-02T01:00:00Z'));
+  assert.equal(claude.parseResetsAt('6:30pm (UTC)', now), at('2026-06-30T18:30:00Z'));
+  assert.equal(claude.parseResetsAt('9am (UTC)', now), at('2026-07-01T09:00:00Z'));
+  assert.equal(claude.parseResetsAt('sometime soon', now), null);
+  const [m] = claude.parseUsageText('Current week (Sonnet only): 0% used', now);
+  assert.deepEqual([m.key, m.label, m.usedPct, m.resetsAt], ['week_sonnet', 'Week · Sonnet', 0, null]);
+});
+
+test('claude: cache is used only when fresh and for the current account', () => {
+  const now = 1_800_000_000_000;
+  const root = (over = {}) => ({
+    oauthAccount: { accountUuid: 'a' },
+    cachedUsageUtilization: {
+      fetchedAtMs: now - 60_000, accountUuid: 'a',
+      utilization: { five_hour: { utilization: 31, resets_at: '2026-09-17T11:20:00.147737+00:00' }, seven_day: null },
+      ...over,
+    },
+  });
+  const ok = claude.parseCache(root(), now);
+  assert.equal(ok.meters.length, 1);
+  assert.equal(ok.meters[0].usedPct, 31);
+  assert.equal(ok.meters[0].resetsAt, at('2026-09-17T11:20:00.147Z'));
+  assert.equal(claude.parseCache(root({ fetchedAtMs: now - 3_600_000 }), now), null);
+  assert.equal(claude.parseCache(root({ accountUuid: 'someone-else' }), now), null);
+  assert.equal(claude.parseCache({}, now), null);
+});
+
+test('chatgpt: app-server result, shortest window first', () => {
+  const parsed = chatgpt.parseRateLimitsResult({
+    rateLimits: {
+      primary: { usedPercent: 19, windowDurationMins: 10080, resetsAt: 1797982363 },
+      secondary: { usedPercent: 44, windowDurationMins: 300, resetsAt: 1797486755 },
+      planType: 'team',
+    },
+  });
+  assert.deepEqual(parsed.meters.map((m) => [m.key, m.usedPct]), [['session', 44], ['week', 19]]);
+  assert.equal(parsed.meters[0].resetsAt, 1797486755000);
+  assert.equal(parsed.plan, 'team');
+  assert.equal(chatgpt.parseRateLimitsResult({}), null);
+});
+
+test('chatgpt: rollout line drops windows that have already reset', () => {
+  const line = JSON.stringify({ payload: { rate_limits: {
+    primary: { used_percent: 12.5, window_minutes: 300, resets_at: 1000 },
+    secondary: { used_percent: 40, window_minutes: 10080, resets_at: 5000 },
+    plan_type: 'plus',
+  } } });
+  const parsed = chatgpt.parseRolloutLine(line, 2000 * 1000);
+  assert.deepEqual(parsed.meters.map((m) => m.key), ['week']);
+  assert.equal(chatgpt.parseRolloutLine(line, 9000 * 1000), null);
+  assert.equal(chatgpt.parseRolloutLine('not json'), null);
+});
+
+test('gemini: one meter per model, tightest bucket, most used first', () => {
+  const meters = gemini.parseBuckets([
+    { modelId: 'gemini-2.5-flash', remainingFraction: 0.9, resetTime: '2026-12-18T00:00:00Z' },
+    { modelId: 'gemini-2.5-pro', remainingFraction: 0.25, resetTime: '2026-12-18T00:00:00Z', tokenType: 'REQUESTS' },
+    { modelId: 'gemini-2.5-pro', remainingFraction: 0.6, tokenType: 'TOKENS' },
+    { modelId: 'broken' },
+  ]);
+  assert.deepEqual(meters.map((m) => [m.label, Math.round(m.usedPct)]), [['2.5 Pro', 75], ['2.5 Flash', 10]]);
+  assert.equal(meters[0].resetsAt, at('2026-12-18T00:00:00Z'));
+});
+
+test('anthropic: cents strings become dollars per day', () => {
+  const spend = api.parseAnthropicRows([
+    { starting_at: '2026-12-16T00:00:00Z', cost: { amount: '1250.000000' } },
+    { starting_at: '2026-12-17T00:00:00Z', cost: { amount: '300.500000' } },
+    { starting_at: '2026-12-17T00:00:00Z', cost: { amount: '99.500000' } },
+  ], new Date('2026-12-17T10:00:00Z'));
+  assert.equal(spend.today, 4);
+  assert.equal(spend.month, 16.5);
+  assert.deepEqual(spend.daily.map((d) => d.date), ['2026-12-16', '2026-12-17']);
+});
+
+test('openai: sums results inside each daily bucket', () => {
+  const spend = api.parseOpenAiBuckets([
+    { start_time: at('2026-12-17T00:00:00Z') / 1000, results: [{ amount: { value: 1.5 } }, { amount: { value: 0.25 } }] },
+    { start_time: at('2026-12-01T00:00:00Z') / 1000, results: [] },
+  ], new Date('2026-12-17T10:00:00Z'));
+  assert.equal(spend.today, 1.75);
+  assert.equal(spend.month, 1.75);
+});
+
+test('openrouter: account credits win over the per-key limit', () => {
+  const key = { usage: 12, usage_daily: 0.4, usage_monthly: 9, limit: 20, limit_remaining: 8, is_free_tier: false };
+  const withCredits = api.parseOpenRouter(key, { total_credits: 50, total_usage: 12 });
+  assert.deepEqual(withCredits.balance, { remaining: 38, total: 50, scope: 'account' });
+  assert.equal(withCredits.spend.today, 0.4);
+  assert.equal(withCredits.spend.month, 9);
+  assert.deepEqual(api.parseOpenRouter(key, null).balance, { remaining: 8, total: 20, scope: 'key' });
+  assert.equal(api.parseOpenRouter({ usage: 3, limit: null }, null).balance, null);
+});
+
+test('engine: pace and headline', () => {
+  const now = 10 * 3600 * 1000;
+  const hour = 3600 * 1000;
+  // 60% used with half the 5h window gone: on course for 120%.
+  assert.equal(pace({ usedPct: 60, windowSec: 5 * 3600, resetsAt: now + 2.5 * hour }, now), 1.2);
+  assert.equal(pace({ usedPct: 60, windowSec: 5 * 3600, resetsAt: now + 4.9 * hour }, now), null);
+  assert.equal(pace({ usedPct: 60, windowSec: null, resetsAt: null }, now), null);
+  assert.equal(headline([{ key: 'a', usedPct: 10 }, { key: 'b', usedPct: 80 }]).key, 'b');
+  assert.equal(headline([]), null);
+});

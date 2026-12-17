@@ -1,0 +1,99 @@
+/* Shared tokens. Colours follow the system palettes so the app sits naturally
+   beside native windows in both appearances. */
+:root {
+  color-scheme: dark light;
+  --bg: #1c1c1e;
+  --bg-mac: rgba(28, 28, 30, 0.58);       /* tint over the system material */
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-2: rgba(255, 255, 255, 0.1);
+  --raised: rgba(255, 255, 255, 0.16);    /* selected segment */
+  --line: rgba(255, 255, 255, 0.09);
+  --text: rgba(255, 255, 255, 0.92);
+  --muted: rgba(235, 235, 245, 0.6);
+  --faint: rgba(235, 235, 245, 0.34);
+  --accent: #0a84ff;
+  --accent-ink: #ffffff;
+  --calm: #30d158;
+  --warn: #ff9f0a;
+  --hot: #ff453a;
+  --track: rgba(255, 255, 255, 0.1);
+  --claude: #d97757;
+  --chatgpt: #10a37f;
+  --gemini: #4c8df6;
+  --openrouter: #7d6cf2;
+  --radius: 14px;
+  --shadow-card: none;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-num: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font: 13px/1.38 var(--font);
+  letter-spacing: -0.003em;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f5f7;
+    --bg-mac: rgba(246, 246, 248, 0.62);
+    --surface: rgba(255, 255, 255, 0.82);
+    --surface-2: rgba(0, 0, 0, 0.055);
+    --raised: #ffffff;
+    --line: rgba(0, 0, 0, 0.08);
+    --text: rgba(0, 0, 0, 0.88);
+    --muted: rgba(60, 60, 67, 0.66);
+    --faint: rgba(60, 60, 67, 0.36);
+    --accent: #007aff;
+    --calm: #34c759;
+    --warn: #ff9500;
+    --hot: #ff3b30;
+    --track: rgba(0, 0, 0, 0.08);
+    --shadow-card: 0 0.5px 1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; color: var(--text); overflow: hidden; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; user-select: none; cursor: default; }
+button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+button { cursor: default; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* Provider badge: a tinted squircle with a monogram (not a logo). */
+.badge {
+  display: inline-grid; place-items: center; flex: none;
+  width: 30px; height: 30px; border-radius: 8.5px;
+  font: 700 12px/1 var(--font-num); letter-spacing: -0.02em; color: #fff;
+  background: var(--faint);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+.badge.sm { width: 17px; height: 17px; border-radius: 5.5px; font-size: 8px; }
+.badge[data-provider="claude"] { background-color: var(--claude); }
+.badge[data-provider="chatgpt"] { background-color: var(--chatgpt); }
+.badge[data-provider="gemini"] { background-color: var(--gemini); }
+.badge[data-provider="openrouter"] { background-color: var(--openrouter); }
+
+.chip {
+  display: inline-block; padding: 1px 7px; border-radius: 999px; vertical-align: 1px;
+  background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+
+/* Ring gauge */
+.ring { flex: none; display: block; }
+.ring-track { stroke: var(--track); }
+.ring-fill { stroke: var(--calm); transition: stroke-dasharray 0.6s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.ring.warn .ring-fill { stroke: var(--warn); }
+.ring.hot .ring-fill { stroke: var(--hot); }
+.ring-text { fill: var(--text); font: 600 13px var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* Bar gauge */
+.bar { position: relative; height: 6px; border-radius: 3px; background: var(--track); }
+.bar > i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--calm); min-width: 6px; transition: width 0.6s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.bar.warn > i { background: var(--warn); }
+.bar.hot > i { background: var(--hot); }
+.bar.empty > i { display: none; }
+/* Tick marking how much of the window's time has passed. */
+.bar > b { position: absolute; top: -3px; bottom: -3px; width: 1.5px; margin-left: -0.75px; border-radius: 1px; background: var(--text); opacity: 0.5; }
+
+.t-warn { color: var(--warn); }
+.t-hot { color: var(--hot); }
+@media (prefers-reduced-motion: reduce) { .ring-fill, .bar > i { transition: none; } }
