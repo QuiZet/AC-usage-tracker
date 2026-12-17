@@ -94,7 +94,9 @@ function parseOpenRouter(keyInfo, credits) {
   } else if (num(keyInfo?.limit) !== null) {
     balance = { remaining: num(keyInfo.limit_remaining) ?? Math.max(0, keyInfo.limit - (keyInfo.usage || 0)), total: keyInfo.limit, scope: 'key' };
   }
-  return { spend, balance, plan: keyInfo?.is_free_tier ? 'Free tier' : null };
+  // OpenRouter's own name for the key, unless it is just the masked key itself.
+  const keyLabel = typeof keyInfo?.label === 'string' && !/^sk-or-/.test(keyInfo.label) ? keyInfo.label : null;
+  return { spend, balance, plan: keyInfo?.is_free_tier ? 'Free tier' : null, keyLabel };
 }
 
 async function openrouter({ key }) {

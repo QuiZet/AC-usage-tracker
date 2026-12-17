@@ -62,9 +62,11 @@ Headroom then lives in the menu bar (macOS) or system tray (Windows) and starts 
 | **Claude** | Session and weekly plan limits, extra usage | [Claude Code](https://claude.com/claude-code) installed and signed in |
 | **ChatGPT** | Session and weekly plan limits, workspace credits | The [Codex CLI](https://developers.openai.com/codex/cli), signed in with ChatGPT |
 | **Gemini** | Daily quota per model | The [Gemini CLI](https://github.com/google-gemini/gemini-cli), signed in with Google |
-| **OpenRouter** | Credits left, spend today and this month | Any OpenRouter API key |
+| **OpenRouter** | Credits left, spend today and this month | Any OpenRouter API key. Add as many as you like, each with its own name |
 | **Claude API** | Spend today and this month | An Admin key (`sk-ant-admin…`) |
 | **OpenAI API** | Spend today and this month | An Admin key (`sk-admin-…`) |
+
+The three key connections each accept several keys; every key gets its own row in the widget and the panel.
 
 Consumer plans have no public usage API, so plan limits are read through the command-line tool you already use for that plan. Regular API keys cannot read spend at Anthropic or OpenAI, which is why those two ask for an Admin key. Gemini API keys have no spend endpoint, so Gemini is plan quota only.
 

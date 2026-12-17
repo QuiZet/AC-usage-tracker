@@ -33,7 +33,7 @@ function row(s) {
     lead = badge(s.provider);
     sub = s.status === 'loading' ? 'Checking…' : esc(s.error || 'No data yet');
   }
-  const tag = h ? `<small>${esc(h.label)}</small>` : '';
+  const tag = h ? `<small>${esc(h.label)}</small>` : s.label ? `<small>${esc(s.label)}</small>` : '';
   return `<button class="w-row ${s.stale ? 'stale' : ''}" title="${esc(s.error || (s.updatedAt ? `Updated ${ago(s.updatedAt)}` : ''))}">
     <div class="w-lead">${lead}</div>
     <div class="w-main"><div class="w-title">${esc(s.name)}${tag}</div><div class="w-sub">${sub}</div></div>

@@ -7,7 +7,8 @@ let state = null;
 let view = 'overview';
 const drafts = {};   // sourceId -> key being typed
 const busy = {};     // sourceId -> true while connecting
-const errors = {};   // sourceId -> message
+const errors = {};
+const addingTo = {}; // sourceId -> true while the "add another key" form is open   // sourceId -> message
 let preselected = false;
 let refreshing = false;
 
@@ -81,7 +82,7 @@ function card(s) {
   const who = s.account?.organization || s.account?.email;
   const meta = [s.via ? `via ${s.via}` : null, who, s.updatedAt ? `updated ${ago(s.updatedAt)}` : null].filter(Boolean).map(esc).join(' · ');
   return `<section class="card ${s.stale ? 'stale' : ''}">
-    <header>${badge(s.provider)}<div class="card-title"><div><strong>${esc(s.name)}</strong>${s.plan ? ` <span class="chip">${esc(s.plan)}</span>` : ''}</div><div class="muted meta">${meta}</div></div></header>
+    <header>${badge(s.provider)}<div class="card-title"><div><strong>${esc(s.name)}</strong>${s.label ? ` <span class="chip">${esc(s.label)}</span>` : ''}${s.plan ? ` <span class="chip">${esc(s.plan)}</span>` : ''}</div><div class="muted meta">${meta}</div></div></header>
     ${body}${problem}
   </section>`;
 }
@@ -94,7 +95,7 @@ function glance(sources) {
     const value = s.headline ? pct(s.headline.usedPct) : money(s.balance.remaining);
     return `<div class="glance-item ${s.stale ? 'stale' : ''}" title="${esc(s.name)}">
       <div class="glance-ring">${ring(used, { size: 52, stroke: 5 })}${badge(s.provider)}</div>
-      <div class="glance-value">${value}</div><div class="glance-name">${esc(s.name)}</div></div>`;
+      <div class="glance-value">${value}</div><div class="glance-name">${esc(s.label || s.name)}</div></div>`;
   }).filter(Boolean);
   return items.length > 1 ? `<div class="glance">${items.slice(0, 4).join('')}</div>` : '';
 }
@@ -123,18 +124,21 @@ function planRow(src) {
   </div>`;
 }
 
+// A key connection can hold several keys; each is listed with its own name.
 function apiRow(src) {
-  const on = state.connected.includes(src.id);
-  const head = `${badge(src.provider)}<div class="conn-main"><div><strong>${esc(src.name)}</strong> <span class="muted">${esc(src.subtitle)}</span></div>`;
-  if (on) {
-    return `<div class="conn">${head}<div class="small t-ok" title="The key is stored encrypted with your ${isMac() ? 'Mac\'s Keychain' : 'Windows account'}.">Connected</div></div>
-      <button class="ghost" data-disconnect="${esc(src.id)}">Disconnect</button></div>`;
-  }
-  return `<div class="conn stack">${head}<div class="muted small">${esc(src.help)} <a href="${esc(src.keyUrl)}">Get a key</a></div></div>
-    <form class="key-form" data-key-form="${esc(src.id)}">
+  const accounts = state.accounts[src.id] || [];
+  const adding = !accounts.length || addingTo[src.id];
+  const head = `${badge(src.provider)}<div class="conn-main"><div><strong>${esc(src.name)}</strong> <span class="muted">${esc(src.subtitle)}</span></div>
+    <div class="muted small">${esc(src.help)} <a href="${esc(src.keyUrl)}">Get a key</a></div></div>`;
+  const list = accounts.map((a, i) => `<div class="account">
+      <span class="dot" aria-hidden="true"></span><span class="account-name">${esc(a.label || (accounts.length > 1 ? `Key ${i + 1}` : 'Connected'))}</span>
+      <button class="ghost" data-disconnect="${esc(a.instanceId)}" aria-label="Remove ${esc(a.label || 'key')}">Remove</button></div>`).join('');
+  const form = adding ? `<form class="key-form" data-key-form="${esc(src.id)}">
+      ${accounts.length ? `<input class="name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Name" aria-label="Name for this key" data-key="${esc(src.id)}:name" value="${esc(drafts[`${src.id}:name`] || '')}" ${busy[src.id] ? 'disabled' : ''}>` : ''}
       <input type="password" autocomplete="off" spellcheck="false" placeholder="${esc(src.keyLabel)} (${esc(src.keyHint)})" aria-label="${esc(src.name)} ${esc(src.keyLabel)}" data-key="${esc(src.id)}" value="${esc(drafts[src.id] || '')}" ${busy[src.id] ? 'disabled' : ''}>
-      <button class="primary" ${busy[src.id] ? 'disabled' : ''}>${busy[src.id] ? 'Checking…' : 'Connect'}</button>
-    </form>
+      <button class="primary" ${busy[src.id] ? 'disabled' : ''}>${busy[src.id] ? 'Checking…' : accounts.length ? 'Add' : 'Connect'}</button>
+    </form>` : `<button class="link" data-add="${esc(src.id)}">Add another key</button>`;
+  return `<div class="conn stack">${head}${list ? `<div class="accounts">${list}</div>` : ''}${form}
     ${errors[src.id] ? `<div class="problem">${esc(errors[src.id])}</div>` : ''}
   </div>`;
 }
@@ -222,6 +226,7 @@ root.addEventListener('click', async (e) => {
   if (!t) return;
   if (t.dataset.nav) { view = t.dataset.nav; return render(); }
   if (t.dataset.disconnect) return api.disconnect(t.dataset.disconnect);
+  if (t.dataset.add) { addingTo[t.dataset.add] = true; return render(); }
   if (t.dataset.alert) return api.setSetting('alertAt', Number(t.dataset.alert));
   if ('finish' in t.dataset) { view = 'overview'; return api.finishOnboarding(); }
   if ('quit' in t.dataset) return api.quit();
@@ -247,9 +252,9 @@ root.addEventListener('submit', async (e) => {
   const id = e.target.dataset.keyForm;
   if (!id || busy[id]) return;
   busy[id] = true; delete errors[id]; render();
-  const res = await api.connect(id, drafts[id] || '');
+  const res = await api.connect(id, drafts[id] || '', drafts[`${id}:name`] || '');
   delete busy[id];
-  if (res.ok) delete drafts[id]; else errors[id] = res.error || 'Could not connect.';
+  if (res.ok) { delete drafts[id]; delete drafts[`${id}:name`]; delete addingTo[id]; } else errors[id] = res.error || 'Could not connect.';
   render();
 });
 

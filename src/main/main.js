@@ -3,7 +3,7 @@ const path = require('node:path');
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, screen, shell, safeStorage, Notification,
 } = require('electron');
-const { Store } = require('./store');
+const { Store, split } = require('./store');
 const { Engine, catalog } = require('./engine');
 const { startServer } = require('./server');
 
@@ -252,7 +252,8 @@ async function fullState() {
     onboarded: store.onboarded,
     settings: store.settings,
     catalog: catalog(),
-    connected: store.connectedIds(),
+    connected: engine.connected().map((i) => i.instanceId),
+    accounts: Object.fromEntries(catalog().filter((s) => s.kind === 'api').map((s) => [s.id, store.accountsOf(s.id)])),
     detection: await engine.detectAll(),
     snapshot: engine.snapshot(),
   };
@@ -280,24 +281,29 @@ function registerIpc() {
 
   ipcMain.handle('state', fullState);
 
-  ipcMain.handle('connect', async (_e, id, key) => {
+  ipcMain.handle('connect', async (_e, id, key, label) => {
     const src = source(id);
+    let instanceId = id;
     if (src.kind === 'api') {
       const trimmed = String(key || '').trim();
       if (!trimmed) return { ok: false, error: 'Paste a key first.' };
+      if (store.hasKey(id, trimmed)) return { ok: false, error: 'That key is already connected.' };
       const result = await engine.test(id, trimmed);
       if (result.status !== 'ok') return { ok: false, error: result.error };
-      try { store.connect(id, trimmed); } catch (err) { return { ok: false, error: err.message }; }
+      try {
+        instanceId = store.addAccount(id, trimmed, String(label || '').trim() || result.keyLabel || '');
+      } catch (err) { return { ok: false, error: err.message }; }
     } else {
-      store.connect(id);
+      store.connectPlan(id);
     }
-    engine.refresh(id);
+    engine.refresh(instanceId);
     broadcastState();
     return { ok: true };
   });
 
+  // `id` is an instance id: a plan's source id, or `<source id>#<n>` for one key.
   ipcMain.handle('disconnect', (_e, id) => {
-    source(id);
+    source(split(String(id)).sourceId);
     store.disconnect(id);
     engine.forget(id);
     broadcastState();

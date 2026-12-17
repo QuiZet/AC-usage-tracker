@@ -12,7 +12,7 @@ function publicSnapshot(snapshot) {
   return {
     generatedAt: snapshot.generatedAt,
     sources: snapshot.sources.map((s) => ({
-      id: s.id, provider: s.provider, kind: s.kind, name: s.name, status: s.status,
+      id: s.id, provider: s.provider, kind: s.kind, name: s.label ? `${s.name} · ${s.label}` : s.name, status: s.status,
       stale: s.stale, plan: s.plan,
       meters: s.meters.map(({ key, label, usedPct, resetsAt }) => ({ key, label, usedPct, resetsAt })),
       credits: s.credits ? { label: s.credits.label, unit: s.credits.unit, used: s.credits.used, limit: s.credits.limit, usedPct: s.credits.usedPct } : null,

@@ -98,6 +98,15 @@ button.ghost:hover { background: var(--raised); }
 }
 .key-form input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 0; }
 .key-form input::placeholder { color: var(--faint); }
+.accounts { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; }
+.account { display: flex; align-items: center; gap: 8px; padding: 3px 3px 3px 10px; border-radius: 8px; background: var(--surface-2); }
+.account .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--calm); flex: none; }
+.account-name { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.account .ghost { background: none; color: var(--muted); padding: 3px 9px; font-size: 12px; }
+.account .ghost:hover { background: var(--raised); color: var(--text); }
+.key-form input.name { flex: 0 0 92px; }
+button.link { border: 0; background: none; padding: 0 2px; color: var(--accent); font-size: 12.5px; }
+button.link:hover { text-decoration: underline; }
 .conn .problem { flex-basis: 100%; margin-top: 0; }
 
 /* Switch */

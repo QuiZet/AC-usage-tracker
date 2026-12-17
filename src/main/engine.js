@@ -8,6 +8,7 @@ const chatgptPlan = require('./providers/chatgpt-plan');
 const geminiPlan = require('./providers/gemini-plan');
 const apiSpend = require('./providers/api-spend');
 const { explain } = require('./providers/util');
+const { split } = require('./store');
 
 const MIN = 60 * 1000;
 
@@ -70,7 +71,8 @@ function headline(meters) {
 }
 
 class Engine extends EventEmitter {
-  // store: { isConnected(id), getKey(id) }; context: passed to every fetch.
+  // store: { instances(sourceIds), isConnected(id), getKey(id) }; context: passed to every fetch.
+  // Ids here are instance ids: a source id, or `<source id>#<n>` for one of several keys.
   constructor({ store, context }) {
     super();
     this.store = store;
@@ -88,19 +90,21 @@ class Engine extends EventEmitter {
 
   stop() { clearInterval(this.timer); }
 
-  connected() { return SOURCES.filter((s) => this.store.isConnected(s.id)); }
+  connected() {
+    return this.store.instances(SOURCES.map((s) => s.id)).map((i) => ({ ...i, source: byId[i.sourceId] }));
+  }
 
   tick(force = false) {
     const now = Date.now();
-    const due = this.connected().filter((s) => force || now - (this.lastTry.get(s.id) || 0) >= s.interval);
-    return Promise.all(due.map((s) => this.refresh(s.id)));
+    const due = this.connected().filter((i) => force || now - (this.lastTry.get(i.instanceId) || 0) >= i.source.interval);
+    return Promise.all(due.map((i) => this.refresh(i.instanceId)));
   }
 
   refreshAll() { return this.tick(true); }
 
   refresh(id) {
     if (this.inFlight.has(id)) return this.inFlight.get(id);
-    const source = byId[id];
+    const source = byId[split(id).sourceId];
     this.lastTry.set(id, Date.now());
     const job = (async () => {
       let result;
@@ -148,15 +152,15 @@ class Engine extends EventEmitter {
 
   snapshot() {
     const now = Date.now();
-    const sources = this.connected().map((s) => {
-      const r = this.results.get(s.id) || { status: 'loading' };
+    const sources = this.connected().map(({ instanceId, label, source: s }) => {
+      const r = this.results.get(instanceId) || { status: 'loading' };
       const meters = (r.meters || []).map((m) => ({ ...m, pace: pace(m, now) }));
       return {
-        id: s.id, provider: s.provider, kind: s.kind, name: s.name, via: s.via || null,
+        id: instanceId, provider: s.provider, kind: s.kind, name: s.name, label: label || null, via: s.via || null,
         status: r.status, error: r.error || null, stale: Boolean(r.stale),
         plan: r.plan || null, account: r.account || null, updatedAt: r.updatedAt || null,
         meters, headline: headline(meters), credits: r.credits || null, spend: r.spend || null, balance: r.balance || null,
-        refreshing: this.inFlight.has(s.id),
+        refreshing: this.inFlight.has(instanceId),
       };
     });
     return { generatedAt: now, sources };

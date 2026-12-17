@@ -10,7 +10,7 @@ const on = (channel) => (fn) => {
 contextBridge.exposeInMainWorld('headroom', {
   platform: process.platform,
   state: () => ipcRenderer.invoke('state'),
-  connect: (id, key) => ipcRenderer.invoke('connect', id, key),
+  connect: (id, key, label) => ipcRenderer.invoke('connect', id, key, label),
   disconnect: (id) => ipcRenderer.invoke('disconnect', id),
   refresh: () => ipcRenderer.invoke('refresh'),
   setSetting: (key, value) => ipcRenderer.invoke('set-setting', key, value),

@@ -26,11 +26,13 @@ function sample(now) {
       credits: { label: 'Credits', unit: 'credits', period: 'month', used: 477, limit: 3125, usedPct: 15.3, reached: false, resetsAt: now + 13 * 24 * H, asOf: null } }),
     src({ id: 'gemini-plan', provider: 'gemini', kind: 'plan', name: 'Gemini', via: 'Gemini CLI', plan: 'Google AI Pro',
       meters: [meter('gemini-2.5-pro', '2.5 Pro', 96, 9, 24), meter('gemini-2.5-flash', '2.5 Flash', 12, 9, 24)] }),
-    src({ id: 'openrouter', provider: 'openrouter', kind: 'api', name: 'OpenRouter',
+    src({ id: 'openrouter#1', provider: 'openrouter', kind: 'api', name: 'OpenRouter', label: 'Personal',
       spend: { currency: 'USD', today: 0.84, month: 11.92, daily: [] }, balance: { remaining: 38.08, total: 50, scope: 'account' } }),
-    src({ id: 'claude-api', provider: 'claude', kind: 'api', name: 'Claude API',
+    src({ id: 'openrouter#2', provider: 'openrouter', kind: 'api', name: 'OpenRouter', label: 'Work',
+      spend: { currency: 'USD', today: 3.1, month: 61.4, daily: [] }, balance: { remaining: 138.6, total: 200, scope: 'account' } }),
+    src({ id: 'claude-api#1', provider: 'claude', kind: 'api', name: 'Claude API',
       spend: { currency: 'USD', today: 4.05, month: daily.reduce((a, d) => a + d.amount, 0), daily } }),
-    src({ id: 'openai-api', provider: 'chatgpt', kind: 'api', name: 'OpenAI API',
+    src({ id: 'openai-api#1', provider: 'chatgpt', kind: 'api', name: 'OpenAI API',
       spend: { currency: 'USD', today: 1.32, month: 27.4, daily: daily.map((d) => ({ ...d, amount: d.amount * 0.29 })) } }),
   ].map(withHeadline) };
 }
@@ -69,7 +71,8 @@ async function run({ app, engine, store, getWindows, createWidget, broadcastStat
 
     // After setup
     store.data.onboarded = true;
-    store.data.connected = Object.fromEntries(snap.sources.map((s) => [s.id, true]));
+    store.data.connected = { 'claude-plan': true, 'chatgpt-plan': true, 'gemini-plan': true };
+    store.data.accounts = { openrouter: [{ id: '1', label: 'Personal', enc: '' }, { id: '2', label: 'Work', enc: '' }], 'claude-api': [{ id: '1', label: '', enc: '' }], 'openai-api': [{ id: '1', label: '', enc: '' }] };
     await broadcastState();
     await shoot(panel, '2-overview');
     await panel.webContents.executeJavaScript('document.querySelector(".scroll").scrollTop = 99999');

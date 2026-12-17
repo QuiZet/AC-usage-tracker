@@ -159,3 +159,26 @@ test('chatgpt: workspace credit allowance', () => {
   assert.equal(chatgpt.parseCredits({ credits: { hasCredits: true, balance: '40' } }).remaining, 40);
   assert.equal(chatgpt.parseCredits({ credits: { hasCredits: false, balance: null }, individualLimit: null }), null);
 });
+
+test('store: several keys per connection, and migration from one key', () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const { Store } = require('../src/main/store');
+  const safeStorage = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`enc:${s}`), decryptString: (b) => b.toString().slice(4) };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'headroom-test-'));
+  const old = Buffer.from('enc:sk-old').toString('base64');
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ connected: { 'claude-plan': true, openrouter: true }, keys: { openrouter: old } }));
+  const store = new Store({ dir, safeStorage });
+  assert.equal(store.getKey('openrouter#1'), 'sk-old');
+  const second = store.addAccount('openrouter', 'sk-new');
+  assert.equal(second, 'openrouter#2');
+  assert.equal(store.hasKey('openrouter', 'sk-new'), true);
+  assert.deepEqual(store.instances(['claude-plan', 'openrouter']).map((i) => [i.instanceId, i.label]),
+    [['claude-plan', ''], ['openrouter#1', ''], ['openrouter#2', 'Key 2']]);
+  store.disconnect('openrouter#1');
+  assert.equal(store.isConnected('openrouter#1'), false);
+  assert.equal(store.addAccount('openrouter', 'sk-third', 'Work'), 'openrouter#3');
+  const reloaded = new Store({ dir, safeStorage });
+  assert.deepEqual(reloaded.accountsOf('openrouter').map((a) => a.label), ['Key 2', 'Work']);
+  assert.equal(reloaded.getKey('openrouter#3'), 'sk-third');
+  fs.rmSync(dir, { recursive: true });
+});
