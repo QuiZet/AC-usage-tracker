@@ -37,7 +37,7 @@ const SOURCES = [
   {
     id: 'antigravity-plan', provider: 'antigravity', kind: 'plan', name: 'Antigravity', subtitle: 'Model quota',
     via: 'Antigravity', interval: 3 * MIN, detect: antigravityPlan.detect, fetch: antigravityPlan.fetchSource,
-    help: 'Reads your model quota from Antigravity while it is open on this computer.',
+    help: 'Reads your model quota through the Antigravity CLI (`agy`) or a running Antigravity session.',
     installUrl: 'https://antigravity.google',
   },
   {

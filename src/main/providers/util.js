@@ -15,6 +15,7 @@ const home = os.homedir();
 function extraDirs() {
   const dirs = [
     path.join(home, '.local', 'bin'),
+    path.join(home, '.gemini', 'bin'),
     path.join(home, '.claude', 'local'),
     path.join(home, '.npm-global', 'bin'),
     path.join(home, '.bun', 'bin'),
@@ -24,6 +25,7 @@ function extraDirs() {
   if (isWin) {
     if (process.env.APPDATA) dirs.push(path.join(process.env.APPDATA, 'npm'));
     if (process.env.LOCALAPPDATA) {
+      dirs.push(path.join(process.env.LOCALAPPDATA, 'agy', 'bin'));
       dirs.push(path.join(process.env.LOCALAPPDATA, 'Programs', 'claude'));
       dirs.push(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links'));
     }

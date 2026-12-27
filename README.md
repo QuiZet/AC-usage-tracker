@@ -87,7 +87,7 @@ With npm, the first `headroom` downloads the app runtime once (about 100 MB, kep
 | **Claude** | Session and weekly plan limits, extra usage | [Claude Code](https://claude.com/claude-code) installed and signed in |
 | **ChatGPT** | Session and weekly plan limits, workspace credits | The [Codex CLI](https://developers.openai.com/codex/cli), signed in with ChatGPT |
 | **Gemini** | Daily quota per model | The [Gemini CLI](https://github.com/google-gemini/gemini-cli), signed in with Google |
-| **Antigravity** | Quota per model, prompt credits | [Antigravity](https://antigravity.google) (the app or the `agy` CLI) open and signed in. Numbers update only while it is running |
+| **Antigravity** | 5-hour and weekly quota per model group | [Antigravity](https://antigravity.google) signed in (uses `agy usage --json` when the CLI is installed, or falls back to a running session) |
 | **OpenRouter** | Credits left, spend today and this month | Any OpenRouter API key. Add as many as you like, each with its own name |
 | **Claude API** | Spend today and this month | An Admin key (`sk-ant-admin…`) |
 | **OpenAI API** | Spend today and this month | An Admin key (`sk-admin-…`) |
@@ -108,7 +108,7 @@ Headroom has no server, no account and no analytics. It talks only to the provid
 
 - API keys are encrypted by the operating system (Keychain on macOS, your Windows account on Windows) before they are saved.
 - For Claude and ChatGPT the command-line tool makes the request. Headroom never opens their credential files.
-- For Antigravity, Headroom asks the copy already running under your own user account, over a local port. No credentials are read.
+- For Antigravity, Headroom runs `agy usage --json` when the CLI is installed, or falls back to asking a running session under your own user account on loopback. No credentials are read.
 - For Gemini there is no command to ask, so Headroom uses the Gemini CLI's saved Google sign-in to make the same two read-only quota calls the CLI makes.
 - On macOS the app serves the widget's numbers on `127.0.0.1:47615` so the sandboxed widget can read them. No keys or account names are included.
 

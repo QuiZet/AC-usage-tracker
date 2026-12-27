@@ -252,3 +252,44 @@ test('antigravity: only my own processes, their ports, and the quota answer', ()
   assert.equal(parsed.credits.usedPct, 20);
   assert.equal(ag.parseUserStatus({ userStatus: { cascadeModelConfigData: { clientModelConfigs: [] } } }), null);
 });
+
+test('antigravity: parses `agy usage --json` output with 5h before weekly', () => {
+  const ag = require('../src/main/providers/antigravity-plan');
+  const cliJson = {
+    conversation_id: '',
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              { id: 'gemini-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.75, reset_time: '2027-01-03T04:18:54Z' },
+              { id: 'gemini-5h', name: 'Five Hour Limit Remaining', window: '5h', remaining_fraction: 0.4, reset_time: '2026-12-27T09:18:54Z' },
+            ],
+          },
+          {
+            name: 'Third-Party Models',
+            buckets: [],
+          },
+          {
+            name: 'Claude & GPT Models',
+            buckets: [
+              { id: 'third-party-5h', name: 'Five Hour Limit Remaining', window: '5h', reset_time: '2026-12-27T10:00:00Z' },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  const parsed = ag.parseCliUsage(cliJson);
+  assert.deepEqual(parsed.meters.map((m) => [m.key, m.label, Math.round(m.usedPct), m.windowSec, m.resetsAt]), [
+    ['gemini_5h', 'Gemini · 5h', 60, 5 * 3600, at('2026-12-27T09:18:54Z')],
+    ['gemini_weekly', 'Gemini · Week', 25, 7 * 24 * 3600, at('2027-01-03T04:18:54Z')],
+    ['third_party_5h', 'Claude & GPT · 5h', 100, 5 * 3600, at('2026-12-27T10:00:00Z')],
+  ]);
+  assert.equal(ag.parseCliUsage({ status: 'ERROR', error: 'Not signed in' }), null);
+  assert.equal(ag.parseCliUsage({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [{ name: 'Third-Party', buckets: [] }] } } }), null);
+  assert.equal(ag.parseCliUsage('not json'), null);
+});

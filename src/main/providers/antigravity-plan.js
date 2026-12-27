@@ -1,11 +1,12 @@
 'use strict';
-// Google Antigravity quota, asked of the Antigravity that is already running
-// on this computer. Both the `agy` CLI and the desktop app's language server
-// answer `GetUserStatus` on a loopback port; nothing leaves the machine and no
-// credentials are read. It only works while Antigravity is open.
+// Google Antigravity quota.
 //
-// Only processes owned by the current user are asked: on a shared machine the
-// same ports exist for other people's sessions.
+// Preferred path: ask the `agy` CLI (`agy usage --json`), which uses the
+// official quota command and works even when the Antigravity desktop app is
+// closed.
+//
+// Fallback path (when `agy` is not installed): ask a running Antigravity
+// language server owned by the current user on a loopback port.
 
 const fs = require('node:fs');
 const http = require('node:http');
@@ -20,7 +21,111 @@ const MAX_METERS = 6;
 
 function dataDir() { return path.join(home, '.gemini', 'antigravity'); }
 
-// ---- finding the running Antigravity ------------------------------------------
+// ---- reading `agy usage --json` -----------------------------------------------
+
+function parseWindow(windowStr, name) {
+  const raw = String(windowStr || '').trim().toLowerCase();
+  const text = String(name || '').trim().toLowerCase();
+  if (raw === '5h' || /five\s*hour|5\s*hour/.test(text)) return { label: '5h', windowSec: 5 * 3600 };
+  if (raw === 'weekly' || raw === '7d' || raw === '1w' || /week/.test(text)) return { label: 'Week', windowSec: 7 * 24 * 3600 };
+  if (raw === 'daily' || raw === '24h' || raw === '1d' || /daily|24\s*hour/.test(text)) return { label: 'Day', windowSec: 24 * 3600 };
+  const m = /^(\d+)\s*([mhdw])$/.exec(raw);
+  if (m) {
+    const mult = { m: 60, h: 3600, d: 86400, w: 7 * 86400 }[m[2]];
+    return { label: `${m[1]}${m[2]}`, windowSec: Number(m[1]) * mult };
+  }
+  const clean = String(windowStr || name || '').replace(/\s*Limit\s*Remaining$/i, '').trim();
+  return { label: clean || null, windowSec: null };
+}
+
+function parseJsonLoose(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { /* may have leading notices */ }
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try { return JSON.parse(raw.slice(start, end + 1)); } catch { return null; }
+}
+
+function parseCliUsage(input) {
+  const json = typeof input === 'string' ? parseJsonLoose(input) : input;
+  if (!json || typeof json !== 'object') return null;
+  if (json.status && String(json.status).toUpperCase() !== 'SUCCESS') return null;
+  const payload = json.command?.data || json.data || json;
+  const groups = payload?.groups || payload?.quota_groups;
+  if (!Array.isArray(groups)) return null;
+
+  const seen = new Set();
+  const meters = [];
+  for (const g of groups) {
+    const buckets = Array.isArray(g?.buckets) ? g.buckets : [];
+    if (!buckets.length) continue;
+    const groupShort = String(g?.name || '').replace(/\s+Models$/i, '').trim();
+    const groupMeters = [];
+    for (const b of buckets) {
+      if (!b || typeof b !== 'object') continue;
+      const resetRaw = b.reset_time ?? b.resetTime ?? b.reset_at ?? b.resetsAt;
+      const hasReset = typeof resetRaw === 'string' && resetRaw.length > 0;
+      let usedPct = null;
+      if (typeof b.remaining_fraction === 'number') usedPct = (1 - b.remaining_fraction) * 100;
+      else if (typeof b.remainingFraction === 'number') usedPct = (1 - b.remainingFraction) * 100;
+      else if (typeof b.remaining_percent === 'number') usedPct = 100 - b.remaining_percent;
+      else if (typeof b.used_percent === 'number') usedPct = b.used_percent;
+      else if (typeof b.usedPercent === 'number') usedPct = b.usedPercent;
+      else if (hasReset) usedPct = 100;
+      if (usedPct == null || Number.isNaN(usedPct)) continue;
+
+      const win = parseWindow(b.window, b.name);
+      const label = [groupShort, win.label].filter(Boolean).join(' · ') || String(b.name || b.id || 'Quota');
+      const key = String(b.id || label).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const resetsAt = hasReset ? Date.parse(resetRaw) : NaN;
+      groupMeters.push({
+        key,
+        label,
+        usedPct: Math.max(0, Math.min(100, usedPct)),
+        resetsAt: Number.isNaN(resetsAt) ? null : resetsAt,
+        windowSec: win.windowSec,
+      });
+    }
+    groupMeters.sort((a, b) => (a.windowSec ?? Infinity) - (b.windowSec ?? Infinity));
+    meters.push(...groupMeters);
+  }
+  if (!meters.length) return null;
+  return {
+    meters: meters.slice(0, MAX_METERS),
+    plan: typeof payload?.plan === 'string' ? payload.plan : null,
+    account: typeof payload?.email === 'string' ? { email: payload.email } : null,
+    credits: null,
+  };
+}
+
+async function fetchFromCli() {
+  const bin = await findBinary('agy');
+  if (!bin) return { bin: null };
+  const out = await run(bin, ['usage', '--json'], { timeout: 15000 });
+  if (!out) return { bin, reason: 'timed out running `agy usage --json`' };
+  const json = parseJsonLoose(out.stdout);
+  const parsed = parseCliUsage(json);
+  if (parsed) return { bin, parsed, json };
+
+  const payload = json?.command?.data || json?.data || json;
+  const groups = payload?.groups || payload?.quota_groups;
+  const emptyBuckets = Array.isArray(groups) && groups.every((g) => !Array.isArray(g?.buckets) || g.buckets.length === 0);
+  const msg = String(json?.error || json?.response || out.stdout || '').replace(/\s+/g, ' ').trim();
+  const authIssue = /sign\s*in|log\s*in|unauthenticated|not authenticated|unauthorized/i.test(msg);
+  return {
+    bin,
+    json,
+    emptyBuckets,
+    authIssue,
+    reason: msg ? msg.slice(0, 140) : `exit code ${out.code}`,
+  };
+}
+
+// ---- fallback: finding a running Antigravity language server -------------------
 
 // One line of `ps -axo pid=,uid=,command=` -> { pid, uid, command }.
 function parsePsLine(line) {
@@ -97,7 +202,7 @@ async function unixTargets() {
 const WIN_SCRIPT = [
   '$s=(Get-Process -Id $PID).SessionId;',
   "Get-CimInstance Win32_Process | Where-Object { $_.SessionId -eq $s -and ($_.Name -eq 'agy.exe' -or $_.Name -like 'language_server*') } | ForEach-Object {",
-  '  $ports=@(Get-NetTCPConnection -State Listen -OwningProcess $_.ProcessId -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq "127.0.0.1" } | Select-Object -ExpandProperty LocalPort);',
+  '  $ports=@(Get-NetTCPConnection -State Listen -OwningProcess $_.ProcessId -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq "127.0.0.1" -or $_.LocalAddress -eq "::1" } | Select-Object -ExpandProperty LocalPort);',
   '  [pscustomobject]@{ name=$_.Name; command=$_.CommandLine; ports=$ports }',
   '} | ConvertTo-Json -Compress -Depth 3',
 ].join(' ');
@@ -117,15 +222,15 @@ async function windowsTargets() {
 
 function targets() { return isWin ? windowsTargets() : unixTargets(); }
 
-// ---- asking it ------------------------------------------------------------------
+// ---- asking the local server ---------------------------------------------------
 
 // Loopback only. The app's server uses a self-signed certificate, so the TLS
-// attempt does not verify it; the address is fixed to 127.0.0.1.
+// attempt does not verify it; the address is fixed to loopback.
 // Resolves { status, body } or { failure: 'refused' | 'timeout' | ... }.
-function post(secure, port, csrf) {
+function postHost(host, secure, port, csrf) {
   return new Promise((resolve) => {
     const req = (secure ? https : http).request({
-      host: '127.0.0.1', port, path: SERVICE, method: 'POST', timeout: 4000,
+      host, port, path: SERVICE, method: 'POST', timeout: 4000,
       rejectUnauthorized: false,
       headers: {
         'Content-Type': 'application/json', 'Connect-Protocol-Version': '1',
@@ -143,7 +248,13 @@ function post(secure, port, csrf) {
   });
 }
 
-// ---- reading the answer ---------------------------------------------------------
+async function post(secure, port, csrf) {
+  const res = await postHost('127.0.0.1', secure, port, csrf);
+  if (res.failure === 'refused') return postHost('::1', secure, port, csrf);
+  return res;
+}
+
+// ---- reading the local server answer ------------------------------------------
 
 function parseCredits(label, available, monthly, now) {
   if (typeof available !== 'number' || typeof monthly !== 'number' || monthly <= 0) return null;
@@ -187,18 +298,21 @@ function parseUserStatus(json, now = Date.now()) {
 // ---- source -----------------------------------------------------------------------
 
 async function detect() {
+  if (await findBinary('agy')) return { found: true, detail: 'Antigravity CLI found' };
   const running = (await targets().catch(() => [])).length > 0;
   if (running) return { found: true, detail: 'Antigravity is running' };
-  const installed = fs.existsSync(dataDir()) || Boolean(await findBinary('agy'));
+  const installed = fs.existsSync(dataDir());
   return {
     found: installed,
-    detail: installed ? 'Antigravity found. Open it to read your quota' : 'Antigravity is not installed',
+    detail: installed ? 'Antigravity found. Open it or install the `agy` CLI to read your quota' : 'Antigravity is not installed',
   };
 }
 
 async function fetchSource() {
+  const cli = await fetchFromCli();
+  if (cli.parsed) return { status: 'ok', ...cli.parsed, updatedAt: Date.now() };
+
   const found = await targets();
-  if (!found.length) return { status: 'error', error: 'Antigravity is not running. Open it and the numbers will update.' };
   let answered = false;
   const seen = new Set();
   for (const { port, csrf } of found) {
@@ -212,6 +326,13 @@ async function fetchSource() {
       if (parsed) return { status: 'ok', ...parsed, updatedAt: Date.now() };
     }
   }
+
+  if (cli.bin) {
+    if (cli.authIssue) return { status: 'error', error: 'Sign in to Antigravity (or run `agy login`), then refresh.' };
+    if (cli.emptyBuckets) return { status: 'error', error: 'Antigravity reported no quota limits for this account.' };
+    return { status: 'error', error: `Could not read Antigravity quota (${cli.reason}). Run \`headroom --diagnose\` for details.` };
+  }
+  if (!found.length) return { status: 'error', error: 'Antigravity is not running. Open it (or install the `agy` CLI) and refresh.' };
   const detail = [...seen].filter(Boolean).slice(0, 4).join(', ');
   return {
     status: 'error',
@@ -223,6 +344,19 @@ async function fetchSource() {
 // A report safe to paste: no token values, no account details, no quota bodies.
 async function diagnose() {
   const lines = [];
+  const cli = await fetchFromCli();
+  if (cli.bin) {
+    const ver = await run(cli.bin, ['--version'], { timeout: 5000 });
+    lines.push(`agy CLI: ${cli.bin} (${(ver?.stdout || '').trim() || 'unknown version'})`);
+    if (cli.parsed) {
+      lines.push(`  agy usage --json: readable (${cli.parsed.meters.length} meters: ${cli.parsed.meters.map((m) => m.label).join(', ')})`);
+    } else {
+      lines.push(`  agy usage --json: NOT readable (${cli.reason || 'no output'})`);
+    }
+  } else {
+    lines.push('agy CLI: not found');
+  }
+
   if (!isWin) {
     const ps = await run('ps', ['-axo', 'pid=,uid=,command='], { timeout: 8000 });
     const mine = String(ps?.stdout || '').split('\n').map(parsePsLine)
@@ -255,5 +389,5 @@ async function diagnose() {
 }
 
 module.exports = {
-  detect, fetchSource, diagnose, parseUserStatus, ownProcesses, isAntigravity, csrfToken, parseLsof, parseSs, parseWindows,
+  detect, fetchSource, diagnose, parseCliUsage, parseUserStatus, ownProcesses, isAntigravity, csrfToken, parseLsof, parseSs, parseWindows,
 };
