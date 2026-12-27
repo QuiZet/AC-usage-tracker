@@ -218,3 +218,37 @@ test('claude: says why there are no plan limits', () => {
   assert.match(claude.explainNoLimits('Something odd', null, null), /It said: “Something odd”/);
   assert.deepEqual(claude.parseUsageText(cost), []);
 });
+
+test('antigravity: only my own processes, their ports, and the quota answer', () => {
+  const ag = require('../src/main/providers/antigravity-plan');
+  const ps = [
+    '  101  1000 agy --dangerously-skip-permissions',
+    '  102  2000 /home/other/.local/bin/agy remote-control serve',
+    '  103  1000 /Applications/Antigravity.app/Contents/Resources/bin/language_server_macos_arm --app_data_dir antigravity --csrf_token abc-123 --x',
+    '  104  1000 /opt/windsurf/language_server_linux_x64 --app_data_dir windsurf',
+    '  105  1000 node /usr/bin/agy-helper',
+  ].join('\n');
+  assert.deepEqual(ag.ownProcesses(ps, 1000), [{ pid: 101, csrf: null }, { pid: 103, csrf: 'abc-123' }]);
+  assert.deepEqual([...ag.parseLsof('p101\nf12\nn127.0.0.1:41001\nf13\nn127.0.0.1:41002\np103\nn*:5000\nn[::1]:6000')],
+    [[101, [41001, 41002]], [103, [6000]]]);
+  assert.deepEqual([...ag.parseSs('LISTEN 0 4096 127.0.0.1:41001 0.0.0.0:* users:(("agy",pid=101,fd=12))\nLISTEN 0 4096 0.0.0.0:22 0.0.0.0:*')],
+    [[101, [41001]]]);
+  assert.deepEqual(ag.parseWindows(JSON.stringify({ name: 'agy.exe', command: 'agy.exe', ports: [41001] })), [{ port: 41001, csrf: null }]);
+
+  const now = at('2026-12-27T10:00:00Z');
+  const parsed = ag.parseUserStatus({ userStatus: {
+    email: 'you@example.com',
+    planStatus: { availablePromptCredits: 400, planInfo: { planName: 'Pro', monthlyPromptCredits: 500 } },
+    cascadeModelConfigData: { clientModelConfigs: [
+      { label: 'Gemini 3 Pro', quotaInfo: { remainingFraction: 0.6, resetTime: '2026-12-27T15:00:00Z' } },
+      { label: 'Claude Opus', quotaInfo: { resetTime: '2026-12-27T12:00:00Z' } },
+      { label: 'No quota model' },
+    ] },
+  } }, now);
+  assert.deepEqual(parsed.meters.map((m) => [m.label, Math.round(m.usedPct), m.resetsAt]),
+    [['Claude Opus', 100, at('2026-12-27T12:00:00Z')], ['Gemini 3 Pro', 40, at('2026-12-27T15:00:00Z')]]);
+  assert.equal(parsed.plan, 'Pro');
+  assert.equal(parsed.credits.remaining, 400);
+  assert.equal(parsed.credits.usedPct, 20);
+  assert.equal(ag.parseUserStatus({ userStatus: { cascadeModelConfigData: { clientModelConfigs: [] } } }), null);
+});

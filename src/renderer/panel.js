@@ -118,7 +118,7 @@ function planRow(src) {
     ${badge(src.provider)}
     <div class="conn-main">
       <div><strong>${esc(src.name)}</strong> <span class="muted">${esc(src.subtitle)}</span></div>
-      <div class="muted small">${found || on ? esc(detail) : `${esc(detail)}. <a href="${esc(src.installUrl)}">Get the ${esc(src.via)}</a>`}</div>
+      <div class="muted small">${found || on ? esc(detail) : `${esc(detail)}. <a href="${esc(src.installUrl)}">${src.via === src.name ? `Get ${esc(src.via)}` : `Get the ${esc(src.via)}`}</a>`}</div>
     </div>
     <label class="switch" title="${found || on ? '' : `Needs the ${esc(src.via)}`}"><input type="checkbox" data-plan="${esc(src.id)}" ${on ? 'checked' : ''} ${found || on ? '' : 'disabled'} aria-label="Connect ${esc(src.name)}"><span></span></label>
   </div>`;

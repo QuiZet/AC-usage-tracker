@@ -2,7 +2,7 @@
   <img src="build/icon.png" width="112" alt="Headroom icon">
   <h1>Headroom</h1>
   <p><strong>Know how much AI you have left.</strong></p>
-  <p>Plan limits and API spend for ChatGPT, Claude, Gemini and OpenRouter,<br>in a widget on your desktop.</p>
+  <p>Plan limits and API spend for ChatGPT, Claude, Gemini, Antigravity and OpenRouter,<br>in a widget on your desktop.</p>
   <p>
     <a href="https://github.com/QuiZet/AC-usage-tracker/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/QuiZet/AC-usage-tracker?label=release&color=0a84ff"></a>
     <a href="https://github.com/QuiZet/AC-usage-tracker/actions/workflows/release.yml"><img alt="Build" src="https://github.com/QuiZet/AC-usage-tracker/actions/workflows/release.yml/badge.svg"></a>
@@ -15,11 +15,20 @@
     &nbsp;·&nbsp;
     <a href="https://github.com/QuiZet/AC-usage-tracker/releases/latest"><strong>Download for Windows</strong></a>
   </p>
+  <p>or, with <a href="https://nodejs.org">Node.js</a> installed:</p>
+</div>
+
+```bash
+npm install -g github:QuiZet/AC-usage-tracker && headroom
+```
+
+<div align="center">
+  <sub>The npm route has no security warning to click through. <a href="#install">How the two compare</a></sub>
 </div>
 
 > [!IMPORTANT]
 > ### Opening it the first time
-> Headroom is free and open source, and its installers are not signed with a paid Apple or Microsoft certificate. Your system will warn you once. This is expected; here is how to get past it.
+> This applies to the downloaded installers only, not to the npm install. Headroom is free and open source, and its installers are not signed with a paid Apple or Microsoft certificate. Your system will warn you once. This is expected; here is how to get past it.
 >
 > **macOS** shows *"Headroom" Not Opened. Apple could not verify "Headroom" is free of malware…*
 > 1. Click **Done** (not *Move to Trash*).
@@ -43,7 +52,7 @@
 
 | | |
 |---|---|
-| **Plan limits** | How much of each Claude, ChatGPT and Gemini window you have used, when it resets, and whether you are on course to run out first. |
+| **Plan limits** | How much of each Claude, ChatGPT, Gemini and Antigravity window you have used, when it resets, and whether you are on course to run out first. |
 | **Credits and extra usage** | What you fall back on when a limit runs out early: Claude's extra-usage spend against its monthly cap, and a ChatGPT workspace's credit allowance. |
 | **API spend** | Today, this month and credits left for OpenRouter, the Claude API and the OpenAI API. |
 | **Desktop widget** | A small card that stays on your desktop on macOS and Windows. |
@@ -58,13 +67,18 @@
 
 ## Install
 
-1. **Download** the latest installer from [Releases](https://github.com/QuiZet/AC-usage-tracker/releases/latest): the `.dmg` for macOS, the `-setup.exe` for Windows.
-2. **Open it.** On macOS, drag Headroom to Applications.
-3. **Launch Headroom.** It finds the tools you are signed in to and asks which to connect. Press **Done**.
+There are two ways in. Both end at the same setup screen, where you pick what to connect.
 
-Headroom then lives in the menu bar (macOS) or system tray (Windows) and starts when you log in.
+| | Installer | npm |
+|---|---|---|
+| **How** | [Download](https://github.com/QuiZet/AC-usage-tracker/releases/latest) the `.dmg` or `.exe` and open it | `npm install -g github:QuiZet/AC-usage-tracker`, then `headroom` |
+| **Needs** | Nothing | [Node.js](https://nodejs.org) 18 or later |
+| **Security warning on first open** | Yes, once ([how to get past it](#opening-it-the-first-time)) | No |
+| **Notification Centre widget (macOS)** | Yes | No |
+| **Starts at login** | Yes | Windows only. On macOS, run `headroom` after you log in |
+| **Update** | Download the new version | Run the install command again |
 
-If your system refuses to open it, see [Opening it the first time](#opening-it-the-first-time) at the top of this page.
+With npm, the first `headroom` downloads the app runtime once (about 100 MB, kept in `~/.headroom/runtime`). After that it starts straight away and returns your terminal; Headroom keeps running in the menu bar or tray. `headroom --help` lists the options. To remove it: `npm uninstall -g headroom` and delete `~/.headroom`.
 
 ## What each connection needs
 
@@ -73,6 +87,7 @@ If your system refuses to open it, see [Opening it the first time](#opening-it-t
 | **Claude** | Session and weekly plan limits, extra usage | [Claude Code](https://claude.com/claude-code) installed and signed in |
 | **ChatGPT** | Session and weekly plan limits, workspace credits | The [Codex CLI](https://developers.openai.com/codex/cli), signed in with ChatGPT |
 | **Gemini** | Daily quota per model | The [Gemini CLI](https://github.com/google-gemini/gemini-cli), signed in with Google |
+| **Antigravity** | Quota per model, prompt credits | [Antigravity](https://antigravity.google) (the app or the `agy` CLI) open and signed in. Numbers update only while it is running |
 | **OpenRouter** | Credits left, spend today and this month | Any OpenRouter API key. Add as many as you like, each with its own name |
 | **Claude API** | Spend today and this month | An Admin key (`sk-ant-admin…`) |
 | **OpenAI API** | Spend today and this month | An Admin key (`sk-admin-…`) |
@@ -93,6 +108,7 @@ Headroom has no server, no account and no analytics. It talks only to the provid
 
 - API keys are encrypted by the operating system (Keychain on macOS, your Windows account on Windows) before they are saved.
 - For Claude and ChatGPT the command-line tool makes the request. Headroom never opens their credential files.
+- For Antigravity, Headroom asks the copy already running under your own user account, over a local port. No credentials are read.
 - For Gemini there is no command to ask, so Headroom uses the Gemini CLI's saved Google sign-in to make the same two read-only quota calls the CLI makes.
 - On macOS the app serves the widget's numbers on `127.0.0.1:47615` so the sandboxed widget can read them. No keys or account names are included.
 

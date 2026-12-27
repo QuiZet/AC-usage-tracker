@@ -57,6 +57,7 @@ async function run({ app, engine, store, getWindows, createWidget, broadcastStat
       'claude-plan': { found: true, detail: 'Signed in as you@example.com' },
       'chatgpt-plan': { found: true, detail: 'Codex CLI found' },
       'gemini-plan': { found: false, detail: 'Gemini CLI is not installed' },
+      'antigravity-plan': { found: false, detail: 'Antigravity is not installed' },
     });
     engine.refresh = async () => ({});
     const { panel } = getWindows();

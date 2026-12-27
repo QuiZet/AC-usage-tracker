@@ -21,6 +21,7 @@
   --chatgpt: #10a37f;
   --gemini: #4c8df6;
   --openrouter: #7d6cf2;
+  --antigravity: #d4537e;
   --radius: 14px;
   --shadow-card: none;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -70,6 +71,7 @@ button { cursor: default; }
 .badge[data-provider="claude"] { background-color: var(--claude); }
 .badge[data-provider="chatgpt"] { background-color: var(--chatgpt); }
 .badge[data-provider="gemini"] { background-color: var(--gemini); }
+.badge[data-provider="antigravity"] { background-color: var(--antigravity); }
 .badge[data-provider="openrouter"] { background-color: var(--openrouter); }
 
 .chip {

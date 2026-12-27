@@ -1,11 +1,20 @@
 {
   "name": "headroom",
   "productName": "Headroom",
-  "version": "0.1.4",
-  "description": "See how much of your ChatGPT, Claude, Gemini and OpenRouter usage is left, from a desktop widget.",
+  "version": "0.2.0",
+  "description": "See how much of your ChatGPT, Claude, Gemini, Antigravity and OpenRouter usage is left, from a desktop widget.",
   "license": "MIT",
   "author": "Headroom contributors",
   "main": "src/main/main.js",
+  "bin": {
+    "headroom": "bin/headroom.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "build/tray"
+  ],
+  "repository": "github:QuiZet/AC-usage-tracker",
   "scripts": {
     "start": "electron .",
     "test": "node --test",

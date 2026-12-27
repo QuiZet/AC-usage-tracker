@@ -202,6 +202,7 @@ func providerColor(_ provider: String) -> Color {
     case "claude": return Color(red: 0.85, green: 0.47, blue: 0.34)
     case "chatgpt": return Color(red: 0.06, green: 0.64, blue: 0.50)
     case "gemini": return Color(red: 0.30, green: 0.55, blue: 0.96)
+    case "antigravity": return Color(red: 0.83, green: 0.33, blue: 0.49)
     case "openrouter": return Color(red: 0.55, green: 0.49, blue: 0.96)
     default: return .gray
     }

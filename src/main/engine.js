@@ -6,6 +6,7 @@ const { EventEmitter } = require('node:events');
 const claudePlan = require('./providers/claude-plan');
 const chatgptPlan = require('./providers/chatgpt-plan');
 const geminiPlan = require('./providers/gemini-plan');
+const antigravityPlan = require('./providers/antigravity-plan');
 const apiSpend = require('./providers/api-spend');
 const { explain } = require('./providers/util');
 const { split } = require('./store');
@@ -32,6 +33,12 @@ const SOURCES = [
     via: 'Gemini CLI', interval: 5 * MIN, detect: geminiPlan.detect, fetch: geminiPlan.fetchSource,
     help: 'Reads your daily quota with the Gemini CLI\'s Google login on this computer.',
     installUrl: 'https://github.com/google-gemini/gemini-cli',
+  },
+  {
+    id: 'antigravity-plan', provider: 'antigravity', kind: 'plan', name: 'Antigravity', subtitle: 'Model quota',
+    via: 'Antigravity', interval: 3 * MIN, detect: antigravityPlan.detect, fetch: antigravityPlan.fetchSource,
+    help: 'Reads your model quota from Antigravity while it is open on this computer.',
+    installUrl: 'https://antigravity.google',
   },
   {
     id: 'openrouter', provider: 'openrouter', kind: 'api', name: 'OpenRouter', subtitle: 'Credits and spend',

@@ -11,6 +11,7 @@ const PROVIDERS = {
   claude: { mark: 'C', label: 'Claude' },
   chatgpt: { mark: 'G', label: 'ChatGPT' },
   gemini: { mark: 'Ge', label: 'Gemini' },
+  antigravity: { mark: 'A', label: 'Antigravity' },
   openrouter: { mark: 'OR', label: 'OpenRouter' },
 };
 

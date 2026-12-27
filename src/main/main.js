@@ -267,8 +267,13 @@ async function broadcastState() {
 }
 
 function applyLoginItem() {
-  if (!app.isPackaged) return;
-  app.setLoginItemSettings({ openAtLogin: store.settings.launchAtLogin });
+  const openAtLogin = store.settings.launchAtLogin;
+  if (app.isPackaged) return app.setLoginItemSettings({ openAtLogin });
+  // Started through npm: Windows can relaunch the runtime with the app's folder.
+  // macOS only registers real app bundles, so there it needs the installer.
+  if (process.platform === 'win32') {
+    app.setLoginItemSettings({ openAtLogin, path: process.execPath, args: [app.getAppPath()] });
+  }
 }
 
 // ---- IPC ------------------------------------------------------------------------
