@@ -132,6 +132,7 @@ if (args.includes('--help') || args.includes('-h')) {
     '  headroom               start Headroom in the background',
     '  headroom --foreground  start it attached to this terminal, with logs',
     '  headroom --version     print the version',
+    '  headroom --diagnose    print what Headroom can see of Antigravity (safe to share)',
     '',
     'To stop it, choose Quit from its menu bar or tray icon.',
     'On macOS, starting it once also adds a Headroom launcher to ~/Applications.',
@@ -141,6 +142,15 @@ if (args.includes('--help') || args.includes('-h')) {
 if (args.includes('--version') || args.includes('-v')) {
   console.log(pkg.version);
   process.exit(0);
+}
+
+if (args.includes('--diagnose')) {
+  // Plain Node, no app needed: what Headroom can see of Antigravity on this computer.
+  const antigravity = require(path.join(appDir, 'src', 'main', 'providers', 'antigravity-plan.js'));
+  console.log(`Headroom ${pkg.version} on ${process.platform} ${os.release()} (${process.arch})`);
+  antigravity.diagnose().then((report) => { console.log(`\nAntigravity\n${report}`); process.exit(0); },
+    (err) => { console.error(err); process.exit(1); });
+  return;
 }
 
 const { binary } = findRuntime();

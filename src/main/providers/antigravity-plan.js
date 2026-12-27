@@ -15,7 +15,7 @@ const path = require('node:path');
 const { isWin, home, findBinary, run } = require('./util');
 
 const SERVICE = '/exa.language_server_pb.LanguageServerService/GetUserStatus';
-const BODY = JSON.stringify({ metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en' } });
+const BODY = JSON.stringify({ metadata: { ideName: 'antigravity', extensionName: 'antigravity', ideVersion: 'unknown', locale: 'en' } });
 const MAX_METERS = 6;
 
 function dataDir() { return path.join(home, '.gemini', 'antigravity'); }
@@ -43,6 +43,13 @@ function ownProcesses(psOutput, uid) {
   return String(psOutput).split('\n').map(parsePsLine)
     .filter((p) => p && p.uid === uid && isAntigravity(p.command))
     .map((p) => ({ pid: p.pid, csrf: csrfToken(p.command) }));
+}
+
+// For --diagnose: the program and its flag names, never the values (one is a secret).
+function describeCommand(command) {
+  const parts = command.trim().split(/\s+/);
+  const flags = parts.slice(1).filter((x) => x.startsWith('-')).map((x) => x.split('=')[0]);
+  return `${path.basename(parts[0])} ${[...new Set(flags)].join(' ')}`.trim();
 }
 
 // `lsof -Fpn` output -> Map(pid -> [loopback ports]).
@@ -83,7 +90,7 @@ async function unixTargets() {
     const ss = await run('ss', ['-ltnpH'], { timeout: 8000 });
     if (ss?.stdout) ports = parseSs(ss.stdout);
   }
-  return procs.flatMap((p) => (ports.get(p.pid) || []).map((port) => ({ port, csrf: p.csrf })));
+  return procs.flatMap((p) => (ports.get(p.pid) || []).map((port) => ({ port, csrf: p.csrf, pid: p.pid })));
 }
 
 // Windows: processes in this login session only, with the ports they listen on.
@@ -114,6 +121,7 @@ function targets() { return isWin ? windowsTargets() : unixTargets(); }
 
 // Loopback only. The app's server uses a self-signed certificate, so the TLS
 // attempt does not verify it; the address is fixed to 127.0.0.1.
+// Resolves { status, body } or { failure: 'refused' | 'timeout' | ... }.
 function post(secure, port, csrf) {
   return new Promise((resolve) => {
     const req = (secure ? https : http).request({
@@ -127,10 +135,10 @@ function post(secure, port, csrf) {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (d) => { if (body.length < 4e6) body += d; });
-      res.on('end', () => resolve(res.statusCode === 200 ? body : null));
+      res.on('end', () => resolve({ status: res.statusCode, body }));
     });
-    req.on('timeout', () => req.destroy());
-    req.on('error', () => resolve(null));
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', (err) => resolve({ failure: err.code === 'ECONNREFUSED' ? 'refused' : err.message === 'timeout' ? 'timeout' : (err.code || 'failed') }));
     req.end(BODY);
   });
 }
@@ -192,23 +200,60 @@ async function fetchSource() {
   const found = await targets();
   if (!found.length) return { status: 'error', error: 'Antigravity is not running. Open it and the numbers will update.' };
   let answered = false;
+  const seen = new Set();
   for (const { port, csrf } of found) {
     for (const secure of [false, true]) {
-      const body = await post(secure, port, csrf);
-      if (!body) continue;
+      const res = await post(secure, port, csrf);
+      seen.add(res.status ? `HTTP ${res.status}` : res.failure);
+      if (res.status !== 200) continue;
       answered = true;
       let parsed = null;
-      try { parsed = parseUserStatus(JSON.parse(body)); } catch { /* not the answer we know */ }
+      try { parsed = parseUserStatus(JSON.parse(res.body)); } catch { /* not the answer we know */ }
       if (parsed) return { status: 'ok', ...parsed, updatedAt: Date.now() };
     }
   }
+  const detail = [...seen].filter(Boolean).slice(0, 4).join(', ');
   return {
     status: 'error',
-    error: answered ? 'Antigravity answered, but not with quota numbers Headroom understands. It may need an update.'
-      : 'Antigravity is running but did not answer. Sign in to Antigravity, then refresh.',
+    error: answered ? 'Antigravity answered, but not with quota numbers Headroom understands. Run `headroom --diagnose` and report what it prints.'
+      : `Antigravity is running but would not give its quota (${detail || 'no reply'}). Run \`headroom --diagnose\` and report what it prints.`,
   };
 }
 
+// A report safe to paste: no token values, no account details, no quota bodies.
+async function diagnose() {
+  const lines = [];
+  if (!isWin) {
+    const ps = await run('ps', ['-axo', 'pid=,uid=,command='], { timeout: 8000 });
+    const mine = String(ps?.stdout || '').split('\n').map(parsePsLine)
+      .filter((p) => p && p.uid === os.userInfo().uid && /agy|antigravity|language_server/i.test(p.command));
+    lines.push(`processes mentioning Antigravity: ${mine.length}`);
+    for (const p of mine) lines.push(`  pid ${p.pid} ${isAntigravity(p.command) ? '[used]' : '[ignored]'} ${describeCommand(p.command)}`);
+  }
+  const found = await targets();
+  lines.push(`ports to ask: ${found.length}`);
+  for (const { port, csrf, pid } of found) {
+    for (const secure of [false, true]) {
+      const res = await post(secure, port, csrf);
+      let note = res.failure || `HTTP ${res.status}`;
+      if (res.status === 200) {
+        try {
+          const json = JSON.parse(res.body);
+          const status = json.userStatus || {};
+          const configs = status.cascadeModelConfigData?.clientModelConfigs;
+          note += ` keys=[${Object.keys(json)}] userStatus=[${Object.keys(status)}] models=${Array.isArray(configs) ? configs.length : 'none'}`;
+          if (Array.isArray(configs) && configs[0]) note += ` model keys=[${Object.keys(configs[0])}] quota keys=[${Object.keys(configs[0].quotaInfo || {})}]`;
+          note += parseUserStatus(json) ? ' -> readable' : ' -> NOT readable';
+        } catch { note += ' (not JSON)'; }
+      } else if (res.body) {
+        note += ` ${res.body.replace(/\s+/g, ' ').slice(0, 160)}`;
+      }
+      lines.push(`  ${pid ? `pid ${pid} ` : ''}port ${port} ${secure ? 'https' : 'http '} token=${csrf ? 'yes' : 'no'}: ${note}`);
+    }
+  }
+  return lines.join('\n');
+}
+
 module.exports = {
-  detect, fetchSource, parseUserStatus, ownProcesses, isAntigravity, csrfToken, parseLsof, parseSs, parseWindows,
+  detect, fetchSource, diagnose, parseUserStatus, ownProcesses, isAntigravity, csrfToken, parseLsof, parseSs, parseWindows,
 };
