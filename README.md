@@ -75,10 +75,10 @@ There are two ways in. Both end at the same setup screen, where you pick what to
 | **Needs** | Nothing | [Node.js](https://nodejs.org) 18 or later |
 | **Security warning on first open** | Yes, once ([how to get past it](#opening-it-the-first-time)) | No |
 | **Notification Centre widget (macOS)** | Yes | No |
-| **Starts at login** | Yes | Windows only. On macOS, run `headroom` after you log in |
+| **Starts at login** | Yes | Windows only. On macOS, open Headroom from Spotlight after you log in, or add it under System Settings → General → Login Items |
 | **Update** | Download the new version | Run the install command again |
 
-With npm, the first `headroom` downloads the app runtime once (about 100 MB, kept in `~/.headroom/runtime`). After that it starts straight away and returns your terminal; Headroom keeps running in the menu bar or tray. `headroom --help` lists the options. To remove it: `npm uninstall -g headroom` and delete `~/.headroom`.
+With npm, the first `headroom` downloads the app runtime once (about 100 MB, kept in `~/.headroom/runtime`). After that it starts straight away and returns your terminal; Headroom keeps running in the menu bar or tray. On macOS, that first start also adds a Headroom launcher to `~/Applications`, so afterwards you can open it from Spotlight or Launchpad like any app. `headroom --help` lists the options. To remove it: `npm uninstall -g headroom`, then delete `~/.headroom` and, on macOS, `~/Applications/Headroom.app`.
 
 ## What each connection needs
 

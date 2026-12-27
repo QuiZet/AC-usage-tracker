@@ -57,6 +57,73 @@ function findRuntime() {
   return fresh;
 }
 
+// macOS: an npm install has no app to click. This puts a small launcher in
+// ~/Applications so Headroom shows up in Spotlight and Launchpad. It only runs
+// this command; it is created on this computer, so macOS does not block it.
+function ensureMacApp() {
+  if (process.platform !== 'darwin' || process.env.HEADROOM_NO_APP) return null;
+  try {
+    const app = path.join(os.homedir(), 'Applications', 'Headroom.app');
+    const exe = path.join(app, 'Contents', 'MacOS', 'Headroom');
+    const quote = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+    const script = [
+      '#!/bin/sh',
+      '# Created by the `headroom` command (npm install). Safe to delete.',
+      `export PATH=${quote(path.dirname(process.execPath))}:"$PATH":/usr/local/bin:/opt/homebrew/bin`,
+      `exec ${quote(process.execPath)} ${quote(__filename)}`,
+      '',
+    ].join('\n');
+    let current = null;
+    try { current = fs.readFileSync(exe, 'utf8'); } catch { /* not there yet */ }
+    if (current === script) return null;
+    // Never overwrite a real app that happens to sit there.
+    if (current !== null && !current.includes('Created by the `headroom` command')) return null;
+    if (current === null && fs.existsSync(app)) return null;
+
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    fs.mkdirSync(path.join(app, 'Contents', 'Resources'), { recursive: true });
+    fs.writeFileSync(exe, script, { mode: 0o755 });
+    fs.chmodSync(exe, 0o755);
+    fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Headroom</string>
+  <key>CFBundleDisplayName</key><string>Headroom</string>
+  <key>CFBundleIdentifier</key><string>app.headroom.launcher</string>
+  <key>CFBundleExecutable</key><string>Headroom</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${pkg.version}</string>
+  <key>CFBundleVersion</key><string>${pkg.version}</string>
+  <key>LSUIElement</key><true/>
+</dict></plist>
+`);
+    makeIcon(path.join(app, 'Contents', 'Resources', 'icon.icns'));
+    spawnSync('touch', [app]); // nudges Finder and Spotlight to notice it
+    return current === null ? app : null;
+  } catch { return null; }
+}
+
+// Best effort: without an icon the launcher still works.
+function makeIcon(target) {
+  const source = path.join(appDir, 'build', 'icon.png');
+  if (!fs.existsSync(source)) return;
+  const set = path.join(os.tmpdir(), `headroom-${process.pid}.iconset`);
+  try {
+    fs.mkdirSync(set, { recursive: true });
+    for (const size of [16, 32, 128, 256, 512]) {
+      for (const scale of [1, 2]) {
+        const px = String(size * scale);
+        const name = `icon_${size}x${size}${scale === 2 ? '@2x' : ''}.png`;
+        spawnSync('sips', ['-z', px, px, source, '--out', path.join(set, name)], { stdio: 'ignore' });
+      }
+    }
+    spawnSync('iconutil', ['-c', 'icns', set, '-o', target], { stdio: 'ignore' });
+  } catch { /* no icon */ } finally {
+    fs.rmSync(set, { recursive: true, force: true });
+  }
+}
+
 if (args.includes('--help') || args.includes('-h')) {
   console.log([
     `Headroom ${pkg.version}`,
@@ -67,6 +134,7 @@ if (args.includes('--help') || args.includes('-h')) {
     '  headroom --version     print the version',
     '',
     'To stop it, choose Quit from its menu bar or tray icon.',
+    'On macOS, starting it once also adds a Headroom launcher to ~/Applications.',
   ].join('\n'));
   process.exit(0);
 }
@@ -76,6 +144,7 @@ if (args.includes('--version') || args.includes('-v')) {
 }
 
 const { binary } = findRuntime();
+const madeApp = ensureMacApp();
 if (args.includes('--foreground')) {
   const child = spawn(binary, [appDir, ...extra], { stdio: 'inherit' });
   child.on('exit', (code) => process.exit(code ?? 0));
@@ -85,4 +154,5 @@ if (args.includes('--foreground')) {
   child.unref();
   const where = process.platform === 'darwin' ? 'menu bar' : 'system tray';
   console.log(`Headroom is running. Look for its icon in the ${where}.`);
+  if (madeApp) console.log('Added Headroom to your Applications folder: next time, open it from Spotlight or Launchpad.');
 }
